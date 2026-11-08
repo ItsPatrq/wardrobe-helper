@@ -151,8 +151,9 @@ def record_price(session: Session, product: Product, info: PriceInfo) -> None:
     product.currency = info.currency or product.currency
     product.price = info.price
     product.regular_price = info.regular_price
-    product.lowest_price = min(info.price, product.lowest_price or info.price)
-    product.highest_price = max(info.price, product.highest_price or info.price)
+    seen = [p for p in (product.lowest_price, product.highest_price) if p is not None]
+    product.lowest_price = min([info.price, *seen])
+    product.highest_price = max([info.price, *seen])
     product.last_checked = utcnow()
     product.last_error = ""
     session.add(

@@ -42,7 +42,7 @@ def redirect(url: str, error: str | None = None) -> RedirectResponse:
 
     Only same-site paths are allowed, so form-supplied targets cannot leave the app.
     """
-    if not url.startswith("/") or url.startswith("//"):
+    if not url.startswith("/") or url[1:2] in ("/", "\\"):
         url = "/"
     if error:
         url = f"{url}?{urlencode({'error': error[:300]})}"
