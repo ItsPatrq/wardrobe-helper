@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_macros.html" import photo %}
 {% block title %}{{ item.name }}{% endblock %}
 {% block content %}
 <div class="detail">
-  <div>{% if item.photo %}<img class="thumb" src="/media/{{ item.photo }}" alt="{{ item.name }}">{% else %}<div class="thumb"></div>{% endif %}</div>
+  <div>{{ photo(item.photo, item.name) }}</div>
   <div>
     <h1>{{ item.name }}</h1>
     <div class="row">{% for t in item.tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>

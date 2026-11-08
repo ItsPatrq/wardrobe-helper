@@ -3,6 +3,7 @@ import io
 from PIL import Image
 
 from wardrobe.models import Item
+from wardrobe.storage import thumb_of
 
 
 def png_bytes(size=(40, 60), color=(200, 200, 200)) -> bytes:
@@ -30,6 +31,7 @@ def test_create_item_with_photo(client, session):
     assert item.tag_list == ["a", "b"]
     assert item.photo.endswith(".jpg")
     assert client.get(f"/media/{item.photo}").status_code == 200
+    assert client.get(f"/media/{thumb_of(item.photo)}").status_code == 200
 
 
 def test_rejects_non_image_upload(client):

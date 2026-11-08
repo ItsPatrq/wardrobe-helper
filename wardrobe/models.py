@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from enum import StrEnum
 
-from pydantic import field_validator
+from pydantic import model_validator
 from sqlmodel import Field, SQLModel
 
 
@@ -50,7 +50,28 @@ def utcnow() -> datetime:
     return datetime.now().astimezone()
 
 
-class ItemBase(SQLModel):
+class FormModel(SQLModel):
+    """Base for models filled from HTML forms.
+
+    Browsers submit empty inputs as ""; for every field whose default is ``None`` an
+    empty string means "not set".
+    """
+
+    @model_validator(mode="before")
+    @classmethod
+    def blank_is_none(cls, data):
+        if isinstance(data, dict):
+            fields = cls.model_fields
+            return {
+                key: None
+                if value == "" and key in fields and fields[key].default is None
+                else value
+                for key, value in data.items()
+            }
+        return data
+
+
+class ItemBase(FormModel):
     name: str
     category: Category = Category.OTHER
     subcategory: str = ""  # e.g. "t-shirt", "sneakers", "baseball cap"
@@ -67,12 +88,6 @@ class ItemBase(SQLModel):
     notes: str = ""
     purchase_price: float | None = Field(default=None, ge=0)
     purchase_date: date | None = None
-
-    @field_validator("purchase_price", "purchase_date", mode="before")
-    @classmethod
-    def blank_is_none(cls, value):
-        """HTML forms submit empty inputs as ""; treat that as "not set"."""
-        return None if value == "" else value
 
 
 class Item(ItemBase, table=True):

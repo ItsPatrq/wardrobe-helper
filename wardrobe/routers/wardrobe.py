@@ -7,19 +7,11 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from fastapi.responses import RedirectResponse
 from sqlmodel import col, or_, select
 
-from wardrobe.models import Category, Condition, Formality, Item, ItemBase, ItemStatus, Season
+from wardrobe.models import Category, Item, ItemBase, ItemStatus
 from wardrobe.storage import delete_media, save_image
 from wardrobe.web import SessionDep, templates
 
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
-
-CHOICES = {
-    "categories": list(Category),
-    "formalities": list(Formality),
-    "seasons": list(Season),
-    "conditions": list(Condition),
-    "statuses": list(ItemStatus),
-}
 
 PhotoUpload = Annotated[UploadFile | None, File()]
 
@@ -59,13 +51,13 @@ def list_items(
     return templates.TemplateResponse(
         request,
         "wardrobe/list.html",
-        {"items": items, "q": q, "category": category, "status": status, **CHOICES},
+        {"items": items, "q": q, "category": category, "status": status},
     )
 
 
 @router.get("/new")
 def new_item(request: Request):
-    return templates.TemplateResponse(request, "wardrobe/form.html", {"item": None, **CHOICES})
+    return templates.TemplateResponse(request, "wardrobe/form.html", {"item": Item(name="")})
 
 
 @router.post("")
@@ -86,7 +78,7 @@ def show_item(request: Request, session: SessionDep, item_id: int):
 @router.get("/{item_id}/edit")
 def edit_item(request: Request, session: SessionDep, item_id: int):
     return templates.TemplateResponse(
-        request, "wardrobe/form.html", {"item": get_item(session, item_id), **CHOICES}
+        request, "wardrobe/form.html", {"item": get_item(session, item_id)}
     )
 
 
@@ -99,11 +91,11 @@ def update_item(
 ):
     item = get_item(session, item_id)
     item.sqlmodel_update(data.model_dump())
+    old_photo = None
     if new_photo := save_image(photo, "items"):
-        delete_media(item.photo)
-        item.photo = new_photo
-    session.add(item)
+        old_photo, item.photo = item.photo, new_photo
     session.commit()
+    delete_media(old_photo)
     return RedirectResponse(f"/wardrobe/{item_id}", status_code=303)
 
 
@@ -112,7 +104,6 @@ def mark_worn(session: SessionDep, item_id: int):
     item = get_item(session, item_id)
     item.times_worn += 1
     item.last_worn = date.today()
-    session.add(item)
     session.commit()
     return RedirectResponse(f"/wardrobe/{item_id}", status_code=303)
 
@@ -120,7 +111,7 @@ def mark_worn(session: SessionDep, item_id: int):
 @router.post("/{item_id}/delete")
 def delete_item(session: SessionDep, item_id: int):
     item = get_item(session, item_id)
-    delete_media(item.photo)
     session.delete(item)
     session.commit()
+    delete_media(item.photo)
     return RedirectResponse("/wardrobe", status_code=303)
