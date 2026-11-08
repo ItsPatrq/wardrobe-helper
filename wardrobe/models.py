@@ -46,6 +46,10 @@ class ItemStatus(StrEnum):
     GONE = "gone"  # donated / thrown away
 
 
+def split_csv(text: str) -> list[str]:
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
 def utcnow() -> datetime:
     return datetime.now().astimezone()
 
@@ -101,7 +105,7 @@ class Item(ItemBase, table=True):
 
     @property
     def tag_list(self) -> list[str]:
-        return [t.strip() for t in self.tags.split(",") if t.strip()]
+        return split_csv(self.tags)
 
 
 class Inspiration(SQLModel, table=True):
@@ -122,19 +126,23 @@ class Inspiration(SQLModel, table=True):
 
     @property
     def style_tag_list(self) -> list[str]:
-        return [t.strip() for t in self.style_tags.split(",") if t.strip()]
+        return split_csv(self.style_tags)
 
 
 class PieceBase(FormModel):
+    """A piece seen in an inspiration. Descriptions double as AI extraction guidance."""
+
     category: Category = Category.OTHER
-    name: str  # how a shop would title it, e.g. "Navy NY Yankees baseball cap"
+    name: str = Field(description="Specific product name a shop would use")
     color: str = ""
-    material: str = ""
-    fit: str = ""
-    details: str = ""
-    brand_guess: str = ""
-    search_query: str = ""  # English shopping query
-    search_query_local: str = ""  # query in the configured language
+    material: str = Field(default="", description="Best guess, empty if unclear")
+    fit: str = Field(default="", description="e.g. oversized, slim, wide-leg, relaxed")
+    details: str = Field(default="", description="Logos, stitching, sole, texture…")
+    brand_guess: str = Field(default="", description="Brand/model only if recognisable")
+    search_query: str = Field(default="", description="English shopping search query")
+    search_query_local: str = Field(
+        default="", description="Same shopping query in the requested local language"
+    )
 
 
 class InspirationPiece(PieceBase, table=True):

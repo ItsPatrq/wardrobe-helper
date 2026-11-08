@@ -3,24 +3,17 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlmodel import col, or_, select
 
 from wardrobe.models import Category, Item, ItemBase, ItemStatus
 from wardrobe.storage import delete_media, save_image
-from wardrobe.web import SessionDep, templates
+from wardrobe.web import SessionDep, get_or_404, templates
 
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 
 PhotoUpload = Annotated[UploadFile | None, File()]
-
-
-def get_item(session: SessionDep, item_id: int) -> Item:
-    item = session.get(Item, item_id)
-    if item is None:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return item
 
 
 @router.get("")
@@ -71,14 +64,14 @@ def create_item(session: SessionDep, data: Annotated[ItemBase, Form()], photo: P
 @router.get("/{item_id}")
 def show_item(request: Request, session: SessionDep, item_id: int):
     return templates.TemplateResponse(
-        request, "wardrobe/detail.html", {"item": get_item(session, item_id)}
+        request, "wardrobe/detail.html", {"item": get_or_404(session, Item, item_id)}
     )
 
 
 @router.get("/{item_id}/edit")
 def edit_item(request: Request, session: SessionDep, item_id: int):
     return templates.TemplateResponse(
-        request, "wardrobe/form.html", {"item": get_item(session, item_id)}
+        request, "wardrobe/form.html", {"item": get_or_404(session, Item, item_id)}
     )
 
 
@@ -89,7 +82,7 @@ def update_item(
     data: Annotated[ItemBase, Form()],
     photo: PhotoUpload = None,
 ):
-    item = get_item(session, item_id)
+    item = get_or_404(session, Item, item_id)
     item.sqlmodel_update(data.model_dump())
     old_photo = None
     if new_photo := save_image(photo, "items"):
@@ -101,7 +94,7 @@ def update_item(
 
 @router.post("/{item_id}/worn")
 def mark_worn(session: SessionDep, item_id: int):
-    item = get_item(session, item_id)
+    item = get_or_404(session, Item, item_id)
     item.times_worn += 1
     item.last_worn = date.today()
     session.commit()
@@ -110,7 +103,7 @@ def mark_worn(session: SessionDep, item_id: int):
 
 @router.post("/{item_id}/delete")
 def delete_item(session: SessionDep, item_id: int):
-    item = get_item(session, item_id)
+    item = get_or_404(session, Item, item_id)
     photo = item.photo
     session.delete(item)
     session.commit()

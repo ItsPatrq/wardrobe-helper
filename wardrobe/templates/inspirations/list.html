@@ -8,7 +8,7 @@
   <label>Photo <input type="file" name="photo" accept="image/*" required></label>
   <label>Source <input name="source" placeholder="Instagram account, URL…"></label>
   <label>Notes <input name="notes" placeholder="What do you like about it?"></label>
-  <div><button type="submit">Add{% if settings().ai_provider != 'none' %} &amp; analyse{% endif %}</button></div>
+  <div><button type="submit">Add{% if ai_enabled() %} &amp; analyse{% endif %}</button></div>
 </form>
 <div class="grid" style="margin-top: 1rem">
   {% for insp in inspirations %}

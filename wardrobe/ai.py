@@ -5,7 +5,9 @@ fall back to manual / rule-based behaviour. Tests replace ``get_ai`` with a fake
 """
 
 import base64
+import mimetypes
 from collections.abc import Sequence
+from functools import cache
 from pathlib import Path
 from typing import Literal
 
@@ -17,6 +19,7 @@ from wardrobe.config import get_settings
 Effort = Literal["low", "medium", "high"]
 # Server-side fallback: if the model declines, the API retries on a recommended model.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+TIMEOUT_SECONDS = 300
 
 
 class AIError(RuntimeError):
@@ -24,14 +27,34 @@ class AIError(RuntimeError):
 
 
 def image_block(path: Path) -> dict:
+    media_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
     data = base64.standard_b64encode(path.read_bytes()).decode()
-    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
+    return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
 
 
 class AI:
     def __init__(self, client: anthropic.Anthropic, model: str):
         self.client = client
         self.model = model
+
+    def _send(self, method, effort: Effort, system: str | None, messages: list, **kwargs):
+        """Call a ``beta.messages`` method with shared options and error handling."""
+        try:
+            response = method(
+                model=self.model,
+                max_tokens=16000,
+                system=system or anthropic.omit,
+                messages=messages,
+                output_config={"effort": effort},
+                betas=[FALLBACK_BETA],
+                fallbacks="default",
+                **kwargs,
+            )
+        except anthropic.APIError as exc:
+            raise AIError(f"AI request failed: {exc}") from exc
+        if response.stop_reason == "refusal":
+            raise AIError("The AI declined to answer this request.")
+        return response
 
     def extract[T: BaseModel](
         self,
@@ -43,45 +66,34 @@ class AI:
     ) -> T:
         """Ask for a structured answer validated against ``schema``."""
         content = [*(image_block(p) for p in images), {"type": "text", "text": instructions}]
-        try:
-            response = self.client.beta.messages.parse(
-                model=self.model,
-                max_tokens=16000,
-                system=system or anthropic.omit,
-                messages=[{"role": "user", "content": content}],
-                output_format=schema,
-                output_config={"effort": effort},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
-            )
-        except anthropic.APIError as exc:
-            raise AIError(f"AI request failed: {exc}") from exc
-        if response.stop_reason == "refusal" or response.parsed_output is None:
+        response = self._send(
+            self.client.beta.messages.parse,
+            effort,
+            system,
+            [{"role": "user", "content": content}],
+            output_format=schema,
+        )
+        if response.parsed_output is None:
             raise AIError(f"AI returned no usable answer (stop reason: {response.stop_reason})")
         return response.parsed_output
 
     def chat(self, system: str, messages: list[dict], effort: Effort = "low") -> str:
-        """Plain conversational reply."""
-        try:
-            response = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=16000,
-                system=system,
-                messages=messages,
-                output_config={"effort": effort},
-                betas=[FALLBACK_BETA],
-                fallbacks="default",
-            )
-        except anthropic.APIError as exc:
-            raise AIError(f"AI request failed: {exc}") from exc
-        if response.stop_reason == "refusal":
-            raise AIError("The AI declined to answer this request.")
+        """Plain conversational reply (used by the stylist)."""
+        response = self._send(self.client.beta.messages.create, effort, system, messages)
         return "".join(block.text for block in response.content if block.type == "text")
 
 
+def ai_enabled() -> bool:
+    return get_settings().ai_provider == "anthropic"
+
+
+@cache
+def _client(api_key: str | None) -> anthropic.Anthropic:
+    return anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_SECONDS)
+
+
 def get_ai() -> AI | None:
-    settings = get_settings()
-    if settings.ai_provider != "anthropic":
+    if not ai_enabled():
         return None
-    client = anthropic.Anthropic(api_key=settings.anthropic_api_key or None)
-    return AI(client, settings.ai_model)
+    settings = get_settings()
+    return AI(_client(settings.anthropic_api_key or None), settings.ai_model)

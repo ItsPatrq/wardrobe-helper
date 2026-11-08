@@ -4,7 +4,7 @@ import pytest
 from sqlmodel import select
 
 from tests.helpers import FakeAI, png_bytes
-from wardrobe import ai
+from wardrobe import ai, config
 from wardrobe.ai import AIError
 from wardrobe.inspirations import Box, DetectedPiece, LookAnalysis
 from wardrobe.models import Category, Inspiration, InspirationPiece, Item
@@ -45,6 +45,8 @@ ANALYSIS = LookAnalysis(
 
 @pytest.fixture
 def fake_ai(monkeypatch):
+    monkeypatch.setenv("WARDROBE_AI_PROVIDER", "anthropic")
+    config.get_settings.cache_clear()
     fake = FakeAI(answer=ANALYSIS)
     monkeypatch.setattr(ai, "get_ai", lambda: fake)
     return fake
@@ -156,8 +158,6 @@ def test_ai_wrapper_returns_parsed_output_and_handles_refusal():
 
 
 def test_get_ai_respects_provider(monkeypatch):
-    from wardrobe import config
-
     assert ai.get_ai() is None
     monkeypatch.setenv("WARDROBE_AI_PROVIDER", "anthropic")
     monkeypatch.setenv("WARDROBE_ANTHROPIC_API_KEY", "test-key")

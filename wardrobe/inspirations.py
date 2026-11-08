@@ -6,7 +6,7 @@ from sqlmodel import Session
 
 from wardrobe.ai import AI
 from wardrobe.config import get_settings
-from wardrobe.models import Category, Inspiration, InspirationPiece
+from wardrobe.models import Inspiration, InspirationPiece, PieceBase
 from wardrobe.storage import delete_media, media_file, store_image
 
 
@@ -19,16 +19,7 @@ class Box(BaseModel):
     bottom: float = Field(ge=0, le=1)
 
 
-class DetectedPiece(BaseModel):
-    category: Category
-    name: str = Field(description="Specific product name a shop would use")
-    color: str
-    material: str = Field(description="Best guess, empty if unclear")
-    fit: str = Field(description="e.g. oversized, slim, wide-leg, relaxed")
-    details: str = Field(description="Distinguishing details: logos, stitching, sole, texture")
-    brand_guess: str = Field(description="Likely brand/model only if recognisable, else empty")
-    search_query: str = Field(description="English shopping search query for this exact item")
-    search_query_local: str = Field(description="Same query in the requested local language")
+class DetectedPiece(PieceBase):
     box: Box | None = Field(description="Where the piece is in the photo, if visible")
 
 
@@ -59,19 +50,18 @@ def instructions() -> str:
     )
 
 
-def crop_piece(photo: str, box: Box | None) -> str | None:
+def crop_piece(image: Image.Image, box: Box | None) -> str | None:
     if box is None or box.right <= box.left or box.bottom <= box.top:
         return None
-    with Image.open(media_file(photo)) as image:
-        w, h = image.size
-        pad_x, pad_y = (box.right - box.left) * 0.08, (box.bottom - box.top) * 0.08
-        area = (
-            int(max(0, box.left - pad_x) * w),
-            int(max(0, box.top - pad_y) * h),
-            int(min(1, box.right + pad_x) * w),
-            int(min(1, box.bottom + pad_y) * h),
-        )
-        return store_image(image.crop(area).convert("RGB"), "pieces")
+    w, h = image.size
+    pad_x, pad_y = (box.right - box.left) * 0.08, (box.bottom - box.top) * 0.08
+    area = (
+        int(max(0, box.left - pad_x) * w),
+        int(max(0, box.top - pad_y) * h),
+        int(min(1, box.right + pad_x) * w),
+        int(min(1, box.bottom + pad_y) * h),
+    )
+    return store_image(image.crop(area), "pieces")
 
 
 def analyze(session: Session, inspiration: Inspiration, ai: AI) -> None:
@@ -80,10 +70,11 @@ def analyze(session: Session, inspiration: Inspiration, ai: AI) -> None:
         LookAnalysis, instructions(), images=[media_file(inspiration.photo)], system=SYSTEM
     )
     old_crops = [piece.crop for piece in inspiration.pieces]
+    with Image.open(media_file(inspiration.photo)) as photo:
+        image = photo.convert("RGB")
     inspiration.pieces = [
         InspirationPiece(
-            **detected.model_dump(exclude={"box"}),
-            crop=crop_piece(inspiration.photo, detected.box),
+            **detected.model_dump(exclude={"box"}), crop=crop_piece(image, detected.box)
         )
         for detected in analysis.pieces
     ]

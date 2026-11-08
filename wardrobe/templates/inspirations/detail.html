@@ -19,7 +19,7 @@
     {% if inspiration.source %}<p class="muted">Source: {{ inspiration.source }}</p>{% endif %}
     {% if inspiration.notes %}<p class="muted">{{ inspiration.notes }}</p>{% endif %}
     <div class="row">
-      {% if ai_enabled %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button>{{ 'Re-analyse' if pieces else 'Analyse with AI' }}</button></form>{% endif %}
+      {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button>{{ 'Re-analyse' if pieces else 'Analyse with AI' }}</button></form>{% endif %}
       <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this inspiration?')"><button class="secondary">Delete</button></form>
     </div>
   </div>
@@ -54,7 +54,7 @@
     </div>
   </div>
   {% else %}
-  <p class="muted">No pieces yet.{% if not ai_enabled %} Enable an AI provider to detect them automatically, or add them by hand.{% endif %}</p>
+  <p class="muted">No pieces yet.{% if not ai_enabled() %} Enable an AI provider to detect them automatically, or add them by hand.{% endif %}</p>
   {% endfor %}
 </div>
 
