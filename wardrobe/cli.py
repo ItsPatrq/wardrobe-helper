@@ -16,7 +16,13 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "serve":
         import uvicorn
 
-        uvicorn.run("wardrobe.main:app", host=args.host, port=args.port, reload=args.reload)
+        uvicorn.run(
+            "wardrobe.main:create_app",
+            factory=True,
+            host=args.host,
+            port=args.port,
+            reload=args.reload,
+        )
 
 
 if __name__ == "__main__":

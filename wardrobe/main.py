@@ -26,14 +26,11 @@ def create_app() -> FastAPI:
     app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
     @app.get("/")
-    def home(request: Request):
+    async def home(request: Request):
         return templates.TemplateResponse(request, "home.html")
 
     @app.get("/health")
-    def health():
+    async def health():
         return {"status": "ok"}
 
     return app
-
-
-app = create_app()

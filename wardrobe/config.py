@@ -7,6 +7,7 @@ stays generic while each machine carries its own configuration.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -29,8 +30,8 @@ class Settings(BaseSettings):
     owner_sizes: str = ""  # free text, e.g. "tops M, waist 32, EU 41 shoes"
     owner_style_notes: str = ""
 
-    # AI provider: "anthropic" or "none" (offline, rule-based fallbacks only)
-    ai_provider: str = "none"
+    # "none" keeps the app fully offline with rule-based fallbacks only.
+    ai_provider: Literal["anthropic", "none"] = "none"
     ai_model: str = "claude-opus-5-5"
     anthropic_api_key: str | None = None
 
