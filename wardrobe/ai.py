@@ -63,8 +63,12 @@ class AI:
         images: Sequence[Path] = (),
         system: str | None = None,
         effort: Effort = "medium",
+        tools: list[dict] | None = None,
     ) -> T:
-        """Ask for a structured answer validated against ``schema``."""
+        """Ask for a structured answer validated against ``schema``.
+
+        ``tools`` may hold server tools (e.g. web search) the model can use first.
+        """
         content = [*(image_block(p) for p in images), {"type": "text", "text": instructions}]
         response = self._send(
             self.client.beta.messages.parse,
@@ -72,6 +76,7 @@ class AI:
             system,
             [{"role": "user", "content": content}],
             output_format=schema,
+            tools=tools or anthropic.omit,
         )
         if response.parsed_output is None:
             raise AIError(f"AI returned no usable answer (stop reason: {response.stop_reason})")
@@ -97,3 +102,13 @@ def get_ai() -> AI | None:
         return None
     settings = get_settings()
     return AI(_client(settings.anthropic_api_key or None), settings.ai_model)
+
+
+def web_search_tool(country: str) -> dict:
+    """Anthropic's server-side web search, localised to the owner's country."""
+    return {
+        "type": "web_search_20260209",
+        "name": "web_search",
+        "max_uses": 5,
+        "user_location": {"type": "approximate", "country": country.upper()},
+    }

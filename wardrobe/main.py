@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from wardrobe.config import get_settings
 from wardrobe.db import init_db
-from wardrobe.routers import inspirations, wardrobe
+from wardrobe.routers import inspirations, shopping, wardrobe
 from wardrobe.web import templates
 
 
@@ -26,6 +26,7 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
     app.include_router(wardrobe.router)
     app.include_router(inspirations.router)
+    app.include_router(shopping.router)
     app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
     @app.get("/")

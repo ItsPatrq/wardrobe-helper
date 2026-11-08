@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     country: str = "US"  # ISO 3166-1 alpha-2
     currency: str = "USD"  # ISO 4217
     language: str = "en"  # language for generated listings / search terms
+    shops_file: Path | None = None  # optional JSON with extra/replacement shops
 
     # Owner profile (used by the stylist for sizing and fit advice)
     owner_name: str = ""

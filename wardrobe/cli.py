@@ -12,6 +12,8 @@ def main(argv: list[str] | None = None) -> None:
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true")
 
+    sub.add_parser("refresh-prices", help="check prices of all tracked products")
+
     args = parser.parse_args(argv)
     if args.command == "serve":
         import uvicorn
@@ -23,6 +25,20 @@ def main(argv: list[str] | None = None) -> None:
             port=args.port,
             reload=args.reload,
         )
+    elif args.command == "refresh-prices":
+        refresh_prices()
+
+
+def refresh_prices() -> None:
+    from wardrobe.db import get_session, init_db
+    from wardrobe.pricing import refresh_all
+
+    init_db()
+    for session in get_session():
+        for product in refresh_all(session):
+            print(
+                f"Price drop: {product.title} — {product.price} {product.currency} ({product.url})"
+            )
 
 
 if __name__ == "__main__":

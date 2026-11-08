@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, error_banner, product_card, product_price %}
+{% block title %}Shop: {{ piece.name }}{% endblock %}
+{% block content %}
+{{ error_banner(error) }}
+<p><a href="/inspirations/{{ piece.inspiration_id }}">← back to the look</a></p>
+<div class="row">
+  {% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="">{% endif %}
+  <div>
+    <h1>{{ piece.name }}</h1>
+    <p class="muted">{{ piece.category.value }}{% for v in [piece.color, piece.material, piece.fit, piece.brand_guess] if v %} · {{ v }}{% endfor %}</p>
+  </div>
+</div>
+
+<h2>Search in shops ({{ settings().country }})</h2>
+<div class="row">
+  {% for link in links %}
+  <a class="button secondary" href="{{ link.url }}" target="_blank" rel="noopener" title="{{ link.query }}">{{ link.shop.name }}{% if link.shop.kind != 'retail' %} <small>({{ link.shop.kind }})</small>{% endif %}</a>
+  {% endfor %}
+</div>
+
+<h2>Products</h2>
+{% if ai_enabled() %}
+<form method="post" action="/shopping/pieces/{{ piece.id }}/find"><button>Find matching products with AI</button> <span class="muted">searches the web, takes a minute</span></form>
+{% endif %}
+<form class="row" method="post" action="/shopping/products" style="margin-top: .5rem">
+  <input type="hidden" name="piece_id" value="{{ piece.id }}">
+  <input type="hidden" name="back" value="/shopping/pieces/{{ piece.id }}">
+  <input name="url" type="url" required placeholder="Found one? Paste its URL to track the price" style="flex: 1">
+  <button class="secondary">Track</button>
+</form>
+<div class="grid" style="margin-top: 1rem">
+  {% for p in products %}
+  {{ product_card(p) }}
+  {% else %}
+  <p class="muted">No products yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

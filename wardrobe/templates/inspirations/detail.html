@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, select %}
+{% from "_macros.html" import photo, select, error_banner %}
 {% block title %}{{ inspiration.title or 'Inspiration' }}{% endblock %}
 {% macro piece_fields(p) %}
   <label>Name <input name="name" required value="{{ p.name if p else '' }}"></label>
@@ -9,7 +9,7 @@
   {% endfor %}
 {% endmacro %}
 {% block content %}
-{% if error %}<p class="card" style="border-color: var(--bad)">AI analysis failed: {{ error }}</p>{% endif %}
+{{ error_banner(error, "AI analysis failed: ") }}
 <div class="detail">
   <div>{{ photo(inspiration.photo, inspiration.title) }}</div>
   <div>
@@ -38,6 +38,7 @@
       </div>
       {% if piece.details %}<p class="muted">{{ piece.details }}</p>{% endif %}
       {% if piece.search_query %}<p>Search: <code>{{ piece.search_query }}</code>{% if piece.search_query_local %} · <code>{{ piece.search_query_local }}</code>{% endif %}</p>{% endif %}
+      <p><a class="button" href="/shopping/pieces/{{ piece.id }}">Where to buy</a></p>
       {% if matches %}
       <p>Similar in your wardrobe:
         {% for item in matches %}<a href="/wardrobe/{{ item.id }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}
