@@ -1,0 +1,37 @@
+:root {
+  --bg: #fafaf9;
+  --fg: #1c1917;
+  --muted: #78716c;
+  --card: #ffffff;
+  --border: #e7e5e4;
+  --accent: #1d4ed8;
+  --good: #15803d;
+  --bad: #b91c1c;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --card: #292524; --border: #44403c; --accent: #60a5fa; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar { display: flex; gap: 1.5rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--border); background: var(--card); flex-wrap: wrap; }
+.topbar nav { display: flex; gap: 1rem; flex-wrap: wrap; }
+.brand { font-weight: 700; color: var(--fg); }
+.container { max-width: 1100px; margin: 0 auto; padding: 1rem; }
+.muted { color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem; }
+.card img, .thumb { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: calc(var(--radius) - 4px); background: var(--border); }
+.row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.tag { display: inline-block; font-size: .75rem; padding: .1rem .5rem; border-radius: 999px; background: var(--border); }
+.price-drop { color: var(--good); font-weight: 600; }
+form.stack { display: grid; gap: .6rem; max-width: 520px; }
+label { display: grid; gap: .2rem; font-size: .9rem; }
+input, select, textarea { font: inherit; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--fg); }
+button, .button { font: inherit; padding: .45rem .9rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.secondary, .button.secondary { background: transparent; color: var(--accent); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .4rem; border-bottom: 1px solid var(--border); }
