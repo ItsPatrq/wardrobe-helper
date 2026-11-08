@@ -3,7 +3,7 @@
 Each task ships on its own branch (developed in a git worktree under `.worktrees/`),
 goes through `/simplify` and `/code-review`, and is merged into `main`.
 
-- [ ] 1. Scaffold — FastAPI app, settings, SQLite, templates, tests, CI
+- [x] 1. Scaffold — FastAPI app, settings, SQLite, templates, tests, CI
 - [ ] 2. Wardrobe catalogue — clothes + shoes + accessories, photos, tags, filters
 - [ ] 3. AI provider layer + inspirations — upload looks, detect & tag each piece
 - [ ] 4. Shopping search — country-aware shop links, product candidates per piece
