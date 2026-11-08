@@ -2,6 +2,7 @@
 
 import uuid
 from pathlib import Path
+from typing import BinaryIO
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -26,13 +27,17 @@ def save_image(upload: UploadFile | None, folder: str) -> str | None:
     if upload is None or not upload.filename:
         return None
     try:
-        image = Image.open(upload.file)
-        image.draft("RGB", (MAX_SIDE, MAX_SIDE))  # cheap DCT-scaled decode for JPEGs
-        image.thumbnail((MAX_SIDE, MAX_SIDE))
-        image = ImageOps.exif_transpose(image).convert("RGB")
+        return store_image(load_image(upload.file), folder)
     except (UnidentifiedImageError, OSError) as exc:
         raise HTTPException(status_code=400, detail="Uploaded file is not an image") from exc
-    return store_image(image, folder)
+
+
+def load_image(source: BinaryIO | Path) -> Image.Image:
+    """Open an image upright, downscaled to MAX_SIDE, as RGB."""
+    image = Image.open(source)
+    image.draft("RGB", (MAX_SIDE, MAX_SIDE))  # cheap DCT-scaled decode for JPEGs
+    image.thumbnail((MAX_SIDE, MAX_SIDE))
+    return ImageOps.exif_transpose(image).convert("RGB")
 
 
 def store_image(image: Image.Image, folder: str) -> str:

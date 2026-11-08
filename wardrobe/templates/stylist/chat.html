@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import error_banner %}
+{% block title %}{{ conversation.title or 'Stylist' }}{% endblock %}
+{% block content %}
+<p><a href="/stylist">← all conversations</a></p>
+<div class="chat">
+  {% for m in conversation.messages %}
+  <div class="bubble {{ m.role }}">{{ m.content|link_items }}</div>
+  {% endfor %}
+</div>
+{{ error_banner(error) }}
+<form class="stack" method="post" action="/stylist/{{ conversation.id }}" style="max-width: none">
+  <textarea name="message" rows="3" required placeholder="Reply…"></textarea>
+  <div class="row"><button>Send</button></div>
+</form>
+<form method="post" action="/stylist/{{ conversation.id }}/delete" style="margin-top: .5rem"><button class="secondary">Delete conversation</button></form>
+{% endblock %}
