@@ -44,3 +44,5 @@ a.card:hover { text-decoration: none; border-color: var(--accent); }
 .piece:not(:has(.crop)) { grid-template-columns: 1fr; }
 .crop { width: 120px; aspect-ratio: 1; object-fit: contain; background: var(--border); border-radius: 6px; }
 code { background: var(--border); padding: 0 .3rem; border-radius: 4px; }
+.error { border-color: var(--bad); color: var(--bad); }
+.sparkline { width: 100%; max-width: 360px; height: 80px; color: var(--accent); }

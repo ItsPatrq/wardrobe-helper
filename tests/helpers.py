@@ -16,8 +16,10 @@ class FakeAI:
         self.answer, self.error, self.reply = answer, error, reply
         self.calls: list[dict] = []
 
-    def extract(self, schema, instructions, images=(), system=None, effort="medium"):
-        self.calls.append({"schema": schema, "instructions": instructions, "images": images})
+    def extract(self, schema, instructions, images=(), system=None, effort="medium", tools=None):
+        self.calls.append(
+            {"schema": schema, "instructions": instructions, "images": images, "tools": tools}
+        )
         if self.error:
             raise self.error
         return self.answer

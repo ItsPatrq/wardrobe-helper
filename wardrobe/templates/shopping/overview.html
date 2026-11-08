@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, error_banner %}
+{% block title %}Shopping{% endblock %}
+{% block content %}
+{{ error_banner(error) }}
+<div class="row" style="justify-content: space-between">
+  <h1>Shopping &amp; prices</h1>
+  <form method="post" action="/shopping/refresh"><button>Check all prices now</button></form>
+</div>
+
+{% if deals %}
+<h2>Deals right now</h2>
+<div class="grid">
+  {% for p in deals %}
+  <a class="card" href="/shopping/products/{{ p.id }}">
+    {% if p.image_url %}<img class="thumb" src="{{ p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+    <strong>{{ p.title or p.url }}</strong>
+    <div><span class="price-drop">{{ money(p.price, p.currency) }} (−{{ p.discount_percent }}%)</span></div>
+    <div class="muted">{{ p.shop }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2>Tracked products</h2>
+<form class="row" method="post" action="/shopping/products">
+  <input name="url" type="url" required placeholder="Paste a product page URL to track" style="flex: 1">
+  <button>Track</button>
+</form>
+<table>
+  <tr><th>Product</th><th>Shop</th><th>Price</th><th>Lowest</th><th>Checked</th></tr>
+  {% for p in products %}
+  <tr{% if not p.tracked %} class="muted"{% endif %}>
+    <td><a href="/shopping/products/{{ p.id }}">{{ p.title or p.url }}</a>{% if p.last_error %} <span class="tag" title="{{ p.last_error }}">error</span>{% endif %}</td>
+    <td>{{ p.shop }}</td>
+    <td>{{ money(p.price, p.currency) }}{% if p.discount_percent %} <span class="price-drop">−{{ p.discount_percent }}%</span>{% endif %}</td>
+    <td>{{ money(p.lowest_price, p.currency) }}</td>
+    <td>{{ p.last_checked.strftime('%Y-%m-%d') if p.last_checked else 'never' }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">Nothing tracked yet. Track products from an inspiration piece or paste a URL above.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

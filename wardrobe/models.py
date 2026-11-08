@@ -153,3 +153,49 @@ class InspirationPiece(PieceBase, table=True):
     crop: str | None = None  # media path of the piece cut out of the photo
 
     inspiration: Inspiration = Relationship(back_populates="pieces")
+
+
+class Product(SQLModel, table=True):
+    """A specific product in a specific shop, usually tracked for price changes."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    url: str = Field(unique=True)
+    title: str = ""
+    shop: str = ""
+    image_url: str = ""
+    currency: str = ""
+    price: float | None = None
+    regular_price: float | None = None  # pre-sale price, when the shop shows one
+    lowest_price: float | None = None  # lowest price ever seen
+    tracked: bool = True
+    piece_id: int | None = Field(
+        default=None, foreign_key="inspirationpiece.id", index=True, ondelete="SET NULL"
+    )
+    last_checked: datetime | None = None
+    last_error: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+    history: list["PricePoint"] = Relationship(
+        back_populates="product",
+        cascade_delete=True,
+        sa_relationship_kwargs={"order_by": "PricePoint.checked_at"},
+    )
+
+    @property
+    def discount_percent(self) -> int:
+        """Discount against the shop's regular price, or against the highest price seen."""
+        reference = self.regular_price or max((p.price for p in self.history), default=self.price)
+        if not self.price or not reference or self.price >= reference:
+            return 0
+        return round(100 * (1 - self.price / reference))
+
+
+class PricePoint(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    product_id: int = Field(foreign_key="product.id", index=True, ondelete="CASCADE")
+    price: float
+    regular_price: float | None = None
+    currency: str = ""
+    checked_at: datetime = Field(default_factory=utcnow)
+
+    product: Product = Relationship(back_populates="history")
