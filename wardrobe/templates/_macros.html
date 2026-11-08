@@ -1,0 +1,10 @@
+{% macro select(name, options, current, blank=none) %}
+<select name="{{ name }}">
+  {% if blank %}<option value="">{{ blank }}</option>{% endif %}
+  {% for o in options %}<option value="{{ o.value }}" {% if o == current %}selected{% endif %}>{{ o.value }}</option>{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro photo(path, alt, small=false) %}
+{% if path %}<img class="thumb" src="/media/{{ path|thumb if small else path }}" alt="{{ alt }}" loading="lazy">{% else %}<div class="thumb"></div>{% endif %}
+{% endmacro %}
