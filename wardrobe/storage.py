@@ -1,0 +1,48 @@
+"""Saving uploaded photos into the media directory."""
+
+import uuid
+from pathlib import Path
+
+from fastapi import HTTPException, UploadFile
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from wardrobe.config import get_settings
+
+MAX_SIDE = 1600
+THUMB_SIDE = 480
+
+
+def thumb_of(relative: str) -> str:
+    """Media-relative path of the small preview stored next to an image."""
+    return relative.removesuffix(".jpg") + "_s.jpg"
+
+
+def save_image(upload: UploadFile | None, folder: str) -> str | None:
+    """Store an uploaded image as a normalised JPEG and return its media-relative path.
+
+    Returns ``None`` when no file was uploaded. EXIF rotation is applied, large photos
+    are downscaled and a small preview (see ``thumb_of``) is written for grids.
+    """
+    if upload is None or not upload.filename:
+        return None
+    try:
+        image = Image.open(upload.file)
+        image.draft("RGB", (MAX_SIDE, MAX_SIDE))  # cheap DCT-scaled decode for JPEGs
+        image.thumbnail((MAX_SIDE, MAX_SIDE))
+        image = ImageOps.exif_transpose(image).convert("RGB")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise HTTPException(status_code=400, detail="Uploaded file is not an image") from exc
+    relative = f"{folder}/{uuid.uuid4().hex}.jpg"
+    target = get_settings().media_dir / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    image.save(target, "JPEG", quality=88)
+    image.thumbnail((THUMB_SIDE, THUMB_SIDE))
+    image.save(target.with_name(Path(thumb_of(relative)).name), "JPEG", quality=82)
+    return relative
+
+
+def delete_media(relative: str | None) -> None:
+    if relative:
+        media_dir = get_settings().media_dir
+        for path in (relative, thumb_of(relative)):
+            (media_dir / path).unlink(missing_ok=True)

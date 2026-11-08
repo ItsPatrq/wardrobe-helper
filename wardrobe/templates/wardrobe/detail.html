@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block content %}
+<div class="detail">
+  <div>{{ photo(item.photo, item.name) }}</div>
+  <div>
+    <h1>{{ item.name }}</h1>
+    <div class="row">{% for t in item.tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+    <table>
+      {% for label, value in [
+        ('Category', item.category.value ~ (' / ' ~ item.subcategory if item.subcategory else '')),
+        ('Colour', item.color), ('Brand', item.brand), ('Size', item.size),
+        ('Material', item.material), ('Pattern', item.pattern),
+        ('Formality', item.formality.value), ('Season', item.season.value),
+        ('Condition', item.condition.value), ('Status', item.status.value),
+        ('Bought', ((item.purchase_price ~ ' ' ~ settings().currency) if item.purchase_price is not none else '') ~ ((' on ' ~ item.purchase_date) if item.purchase_date else '')),
+        ('Worn', item.times_worn ~ ' times' ~ ((', last ' ~ item.last_worn) if item.last_worn else '')),
+      ] if value %}
+      <tr><th>{{ label }}</th><td>{{ value }}</td></tr>
+      {% endfor %}
+    </table>
+    {% if item.notes %}<p>{{ item.notes }}</p>{% endif %}
+    <div class="row">
+      <a class="button" href="/wardrobe/{{ item.id }}/edit">Edit</a>
+      <form method="post" action="/wardrobe/{{ item.id }}/worn"><button class="secondary">Wore it today</button></form>
+      <form method="post" action="/wardrobe/{{ item.id }}/delete" onsubmit="return confirm('Delete {{ item.name|e }}?')"><button class="secondary">Delete</button></form>
+    </div>
+  </div>
+</div>
+{% endblock %}

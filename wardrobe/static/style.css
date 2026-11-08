@@ -35,3 +35,7 @@ button, .button { font: inherit; padding: .45rem .9rem; border-radius: 6px; bord
 button.secondary, .button.secondary { background: transparent; color: var(--accent); }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .4rem; border-bottom: 1px solid var(--border); }
+.detail { display: grid; grid-template-columns: minmax(200px, 360px) 1fr; gap: 1.5rem; }
+@media (max-width: 640px) { .detail { grid-template-columns: 1fr; } }
+a.card { color: inherit; display: grid; gap: .3rem; }
+a.card:hover { text-decoration: none; border-color: var(--accent); }
