@@ -13,7 +13,7 @@ build/
 # Local, personal configuration and data (never committed)
 .env
 .env.local
-data/
+/data/
 *.sqlite3
 *.db
 
