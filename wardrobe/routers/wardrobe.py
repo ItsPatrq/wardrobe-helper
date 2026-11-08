@@ -1,6 +1,5 @@
 """Wardrobe catalogue: clothes, shoes and accessories the owner has."""
 
-from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
@@ -95,8 +94,7 @@ def update_item(
 @router.post("/{item_id}/worn")
 def mark_worn(session: SessionDep, item_id: int):
     item = get_or_404(session, Item, item_id)
-    item.times_worn += 1
-    item.last_worn = date.today()
+    item.wear()
     session.commit()
     return RedirectResponse(f"/wardrobe/{item_id}", status_code=303)
 

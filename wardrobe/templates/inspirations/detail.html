@@ -20,6 +20,7 @@
     {% if inspiration.notes %}<p class="muted">{{ inspiration.notes }}</p>{% endif %}
     <div class="row">
       {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button>{{ 'Re-analyse' if pieces else 'Analyse with AI' }}</button></form>{% endif %}
+      {% if pieces %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
       <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this inspiration?')"><button class="secondary">Delete</button></form>
     </div>
   </div>

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Outfits{% endblock %}
+{% block content %}
+<div class="row" style="justify-content: space-between">
+  <h1>Outfits</h1>
+  <div class="row">
+    <a class="button" href="/outfits/new">Build an outfit</a>
+    <a class="button secondary" href="/outfits/suggest">Suggest outfits</a>
+  </div>
+</div>
+<div class="grid">
+  {% for outfit in outfits %}
+  <a class="card" href="/outfits/{{ outfit.id }}">
+    <img class="thumb" src="/outfits/{{ outfit.id }}/preview.png" alt="" loading="lazy">
+    <strong>{{ outfit.name or 'Outfit #%d' % outfit.id }}</strong>
+    <div class="muted">{{ outfit.items|length }} items{% if outfit.rating %} · {{ '★' * outfit.rating }}{% endif %}</div>
+  </a>
+  {% else %}
+  <p class="muted">No outfits yet. Build one or ask for suggestions.</p>
+  {% endfor %}
+</div>
+{% endblock %}
