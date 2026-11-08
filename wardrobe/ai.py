@@ -57,8 +57,10 @@ class AI:
             )
         except anthropic.APIError as exc:
             raise AIError(f"AI request failed: {exc}") from exc
+        except anthropic.CredentialsError as exc:  # broken profile / credentials file
+            raise AIError(f"{MISSING_CREDENTIALS} ({exc})") from exc
         except TypeError as exc:
-            # The SDK raises TypeError when it finds no API key, token or profile.
+            # With nothing configured the SDK raises a bare TypeError; no specific class exists.
             if "authentication" not in str(exc):
                 raise
             raise AIError(MISSING_CREDENTIALS) from exc
