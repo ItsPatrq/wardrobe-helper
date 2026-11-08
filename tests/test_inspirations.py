@@ -163,3 +163,12 @@ def test_get_ai_respects_provider(monkeypatch):
     monkeypatch.setenv("WARDROBE_ANTHROPIC_API_KEY", "test-key")
     config.get_settings.cache_clear()
     assert isinstance(ai.get_ai(), ai.AI)
+
+
+def test_missing_credentials_become_ai_error(monkeypatch):
+    def parse(**kwargs):
+        raise TypeError('"Could not resolve authentication method. Expected one of api_key"')
+
+    client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(parse=parse)))
+    with pytest.raises(AIError, match="No Anthropic credentials"):
+        ai.AI(client, "claude-opus-5-5").extract(LookAnalysis, "describe")

@@ -22,6 +22,11 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 TIMEOUT_SECONDS = 300
 
 
+MISSING_CREDENTIALS = (
+    "No Anthropic credentials found: set WARDROBE_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY)."
+)
+
+
 class AIError(RuntimeError):
     """The AI provider could not produce a usable answer."""
 
@@ -52,6 +57,11 @@ class AI:
             )
         except anthropic.APIError as exc:
             raise AIError(f"AI request failed: {exc}") from exc
+        except TypeError as exc:
+            # The SDK raises TypeError when it finds no API key, token or profile.
+            if "authentication" not in str(exc):
+                raise
+            raise AIError(MISSING_CREDENTIALS) from exc
         if response.stop_reason == "refusal":
             raise AIError("The AI declined to answer this request.")
         return response
