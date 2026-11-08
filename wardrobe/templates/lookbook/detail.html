@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo, error_banner %}
+{% block title %}Look {{ look.taken_on }}{% endblock %}
+{% block content %}
+{{ error_banner(error) }}
+<div class="detail">
+  <div>{{ photo(look.photo, 'Look') }}</div>
+  <div>
+    <h1>{{ look.taken_on }}</h1>
+    {% if look.outfit %}<p>Outfit: <a href="/outfits/{{ look.outfit.id }}">{{ look.outfit.name or 'Outfit #%d' % look.outfit.id }}</a></p>{% endif %}
+    {% if ai_enabled() %}
+    <form method="post" action="/lookbook/{{ look.id }}/feedback"><button>{{ 'Ask again' if look.ai_feedback else 'Get stylist feedback' }}</button></form>
+    {% endif %}
+    {% if look.ai_feedback %}<div class="card feedback">{{ look.ai_feedback }}</div>{% endif %}
+    <form class="stack" method="post" action="/lookbook/{{ look.id }}">
+      <label>Notes <textarea name="notes" rows="2">{{ look.notes }}</textarea></label>
+      <label>Rating
+        <select name="rating"><option value="">—</option>{% for n in range(1, 6) %}<option value="{{ n }}" {% if look.rating == n %}selected{% endif %}>{{ '★' * n }}</option>{% endfor %}</select>
+      </label>
+      <strong>Items worn</strong>
+      <div class="picker">
+        {% for item in items %}
+        <label class="pick"><input type="checkbox" name="item_id" value="{{ item.id }}" {% if item.id in worn %}checked{% endif %}>{{ photo(item.photo, item.name, small=true) }}<span>{{ item.name }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="row"><button>Save</button></div>
+    </form>
+    <form method="post" action="/lookbook/{{ look.id }}/delete" style="margin-top: .5rem"><button class="secondary">Delete photo</button></form>
+  </div>
+</div>
+{% endblock %}

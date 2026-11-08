@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo %}
+{% block title %}Lookbook{% endblock %}
+{% block content %}
+<h1>Lookbook</h1>
+<form class="card stack" method="post" action="/lookbook" enctype="multipart/form-data">
+  <strong>Add a photo of you in an outfit</strong>
+  <label>Photo <input type="file" name="photo" accept="image/*" required></label>
+  <label>Date <input type="date" name="taken_on" value="{{ today }}" required></label>
+  <label>Outfit
+    <select name="outfit_id">
+      <option value="">— none / tag items later —</option>
+      {% for o in outfits %}<option value="{{ o.id }}">{{ o.name or 'Outfit #%d' % o.id }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Notes <input name="notes" placeholder="Where, how it felt…"></label>
+  <div><button>Add</button></div>
+</form>
+<div class="grid" style="margin-top: 1rem">
+  {% for look in looks %}
+  <a class="card" href="/lookbook/{{ look.id }}">
+    {{ photo(look.photo, 'Look', small=true) }}
+    <strong>{{ look.taken_on }}</strong>
+    <div class="muted">{{ look.items|length }} items{% if look.rating %} · {{ '★' * look.rating }}{% endif %}</div>
+  </a>
+  {% else %}
+  <p class="muted">No photos yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

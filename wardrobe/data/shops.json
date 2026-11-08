@@ -76,7 +76,8 @@
       "PL"
     ],
     "kind": "marketplace",
-    "local_query": true
+    "local_query": true,
+    "sell_url": "https://allegro.pl/nowa-oferta"
   },
   {
     "name": "Ceneo",
@@ -94,7 +95,8 @@
       "PL"
     ],
     "kind": "second-hand",
-    "local_query": true
+    "local_query": true,
+    "sell_url": "https://www.vinted.pl/items/new"
   },
   {
     "name": "OLX",
@@ -103,7 +105,8 @@
       "PL"
     ],
     "kind": "second-hand",
-    "local_query": true
+    "local_query": true,
+    "sell_url": "https://www.olx.pl/d/nowe-ogloszenie/"
   },
   {
     "name": "Zalando",
@@ -120,7 +123,8 @@
       "DE"
     ],
     "kind": "second-hand",
-    "local_query": true
+    "local_query": true,
+    "sell_url": "https://www.vinted.de/items/new"
   },
   {
     "name": "ASOS",
@@ -145,7 +149,8 @@
       "GB"
     ],
     "kind": "second-hand",
-    "local_query": true
+    "local_query": true,
+    "sell_url": "https://www.vinted.co.uk/items/new"
   },
   {
     "name": "Nordstrom",
@@ -170,6 +175,7 @@
       "US"
     ],
     "kind": "second-hand",
-    "local_query": true
+    "local_query": true,
+    "sell_url": "https://www.grailed.com/sell/new"
   }
 ]

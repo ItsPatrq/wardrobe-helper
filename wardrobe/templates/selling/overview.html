@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money %}
+{% block title %}Selling{% endblock %}
+{% block content %}
+<h1>Selling &amp; value</h1>
+<p>Estimated resale value of your wardrobe: <strong>{{ money(total, settings().currency) }}</strong></p>
+
+<h2>Listings</h2>
+<table>
+  <tr><th>Item</th><th>Platform</th><th>Price</th><th>Status</th></tr>
+  {% for l in listings %}
+  <tr><td><a href="/selling/listings/{{ l.id }}">{{ l.title or l.item.name }}</a></td><td>{{ l.platform }}</td><td>{{ money(l.price, l.currency) }}</td><td><span class="tag">{{ l.status.value }}</span></td></tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No listings yet.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Your items</h2>
+<table>
+  <tr><th>Item</th><th>Bought</th><th>Estimated value</th><th></th></tr>
+  {% for item in items %}
+  <tr>
+    <td><a href="/wardrobe/{{ item.id }}">{{ item.name }}</a> <span class="muted">{{ item.condition.value }}</span></td>
+    <td>{{ money(item.purchase_price, settings().currency) }}</td>
+    <td>{% if item.estimated_value is not none %}{{ money(item.estimated_value, settings().currency) }}{% else %}<span class="muted">{{ money(heuristic(item), settings().currency) }} (rough)</span>{% endif %}
+      {% if item.valuation_note %}<div class="muted" style="font-size: .8rem">{{ item.valuation_note }}</div>{% endif %}</td>
+    <td class="row">
+      <form method="post" action="/selling/items/{{ item.id }}/value"><button class="secondary">{{ 'Re-value' if item.valued_at else 'Value it' }}</button></form>
+      <a class="button secondary" href="/selling/items/{{ item.id }}/listing">Sell</a>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

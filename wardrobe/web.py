@@ -12,7 +12,7 @@ from sqlmodel import Session
 from wardrobe.ai import ai_enabled
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
-from wardrobe.models import Category, Condition, Formality, ItemStatus, Season
+from wardrobe.models import Category, Condition, Formality, ItemStatus, ListingStatus, Season
 from wardrobe.storage import thumb_of
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -24,6 +24,7 @@ templates.env.globals.update(
     seasons=list(Season),
     conditions=list(Condition),
     statuses=list(ItemStatus),
+    listing_statuses=list(ListingStatus),
 )
 templates.env.filters["thumb"] = thumb_of
 
