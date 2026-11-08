@@ -6,7 +6,7 @@ fall back to manual / rule-based behaviour. Tests replace ``get_ai`` with a fake
 
 import base64
 import mimetypes
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
 from typing import Literal
@@ -86,6 +86,20 @@ class AI:
         """Plain conversational reply (used by the stylist)."""
         response = self._send(self.client.beta.messages.create, effort, system, messages)
         return "".join(block.text for block in response.content if block.type == "text")
+
+
+NOT_CONFIGURED = "AI is not configured (set WARDROBE_AI_PROVIDER=anthropic)."
+
+
+def run_ai[T](task: Callable[[AI], T]) -> tuple[T | None, str]:
+    """Run an AI-backed task. Returns ``(result, "")`` or ``(None, message to show)``."""
+    ai = get_ai()
+    if ai is None:
+        return None, NOT_CONFIGURED
+    try:
+        return task(ai), ""
+    except AIError as exc:
+        return None, str(exc)
 
 
 def ai_enabled() -> bool:

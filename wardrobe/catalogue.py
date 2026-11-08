@@ -15,6 +15,12 @@ def owned_items(session: Session) -> list[Item]:
     return list(session.exec(select(Item).where(Item.status == ItemStatus.OWNED)).all())
 
 
+def items_by_ids(session: Session, ids: list[int]) -> list[Item]:
+    """Items with the given ids, in the given order, without duplicates."""
+    found = {i.id: i for i in session.exec(select(Item).where(col(Item.id).in_(ids))).all()}
+    return [found[i] for i in dict.fromkeys(ids) if i in found]
+
+
 def item_line(item: Item) -> str:
     kind = f"{item.category.value}{'/' + item.subcategory if item.subcategory else ''}"
     extras = ", ".join(

@@ -303,3 +303,11 @@ class Listing(ListingBase, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
     item: Item = Relationship()
+
+    def set_status(self, status: ListingStatus) -> None:
+        """Change the listing status and keep the item's status in step with it."""
+        self.status = status
+        self.item.status = {
+            ListingStatus.POSTED: ItemStatus.LISTED,
+            ListingStatus.SOLD: ItemStatus.SOLD,
+        }.get(status, ItemStatus.OWNED)

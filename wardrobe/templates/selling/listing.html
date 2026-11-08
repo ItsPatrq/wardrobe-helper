@@ -11,13 +11,16 @@
   </div>
   <div>
     <h1>{{ 'Sell ' ~ item.name if is_new else listing.title }}</h1>
-    {% if is_new and marketplaces %}
-    <form class="row" method="get">
+    {% if is_new %}
+    <form class="row" method="get" action="/selling/items/{{ item.id }}/listing">
+      {% if marketplaces %}
       <label>Marketplace
         <select name="platform" onchange="this.form.submit()">
           {% for m in marketplaces %}<option {% if m.name == listing.platform %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
         </select>
       </label>
+      {% endif %}
+      {% if ai_enabled() %}<button class="secondary" formmethod="post" formaction="/selling/items/{{ item.id }}/listing/draft">Write it with AI</button>{% endif %}
     </form>
     {% endif %}
     <form class="stack" method="post" action="{{ '/selling/items/%d/listing' % item.id if is_new else '/selling/listings/%d' % listing.id }}">

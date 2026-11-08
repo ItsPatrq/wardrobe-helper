@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Form, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
@@ -29,6 +29,8 @@ templates.env.globals.update(
 templates.env.filters["thumb"] = thumb_of
 
 SessionDep = Annotated[Session, Depends(get_session)]
+# Checkbox lists of owned items ("item_id" repeated); empty when nothing is ticked.
+ItemIds = Annotated[list[int], Form(alias="item_id", default_factory=list)]
 
 
 def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:

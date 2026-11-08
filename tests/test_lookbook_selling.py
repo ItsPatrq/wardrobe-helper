@@ -141,7 +141,8 @@ def test_listing_lifecycle_updates_item_status(client, session, tee, monkeypatch
 
 
 def test_ai_listing_draft(client, tee, enable_ai):
+    assert "Biały" not in client.get(f"/selling/items/{tee.id}/listing").text  # no AI on view
     fake = enable_ai(ListingDraft(title="Biały T-shirt COS", description="Stan dobry", price=40))
-    page = client.get(f"/selling/items/{tee.id}/listing", params={"platform": "OLX"}).text
+    page = client.post(f"/selling/items/{tee.id}/listing/draft", data={"platform": "OLX"}).text
     assert "Biały T-shirt COS" in page
     assert "OLX listing" in fake.calls[0]["instructions"]

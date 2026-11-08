@@ -1,5 +1,6 @@
 """Database engine and session helpers (SQLite via SQLModel)."""
 
+import zlib
 from collections.abc import Iterator
 from functools import lru_cache
 
@@ -31,7 +32,19 @@ def enable_foreign_keys(dbapi_connection, _record) -> None:
 def init_db() -> None:
     engine = get_engine()
     SQLModel.metadata.create_all(engine)
-    add_missing_columns(engine)
+    fingerprint = schema_fingerprint()
+    with engine.connect() as connection:
+        current = connection.execute(text("PRAGMA user_version")).scalar()
+    if current != fingerprint:
+        add_missing_columns(engine)
+        with engine.begin() as connection:
+            connection.execute(text(f"PRAGMA user_version = {fingerprint}"))
+
+
+def schema_fingerprint() -> int:
+    """Stable 31-bit hash of all table/column names, stored in SQLite's user_version."""
+    names = sorted(f"{t.name}.{c.name}" for t in SQLModel.metadata.sorted_tables for c in t.columns)
+    return zlib.crc32("\n".join(names).encode()) & 0x7FFFFFFF
 
 
 def add_missing_columns(engine: Engine) -> None:

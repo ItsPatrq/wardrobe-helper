@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, error_banner %}
+{% from "_macros.html" import photo, error_banner, item_picker %}
 {% block title %}Look {{ look.taken_on }}{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
@@ -18,11 +18,7 @@
         <select name="rating"><option value="">—</option>{% for n in range(1, 6) %}<option value="{{ n }}" {% if look.rating == n %}selected{% endif %}>{{ '★' * n }}</option>{% endfor %}</select>
       </label>
       <strong>Items worn</strong>
-      <div class="picker">
-        {% for item in items %}
-        <label class="pick"><input type="checkbox" name="item_id" value="{{ item.id }}" {% if item.id in worn %}checked{% endif %}>{{ photo(item.photo, item.name, small=true) }}<span>{{ item.name }}</span></label>
-        {% endfor %}
-      </div>
+      {{ item_picker(items, worn) }}
       <div class="row"><button>Save</button></div>
     </form>
     <form method="post" action="/lookbook/{{ look.id }}/delete" style="margin-top: .5rem"><button class="secondary">Delete photo</button></form>

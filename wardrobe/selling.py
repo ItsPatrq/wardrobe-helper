@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from wardrobe.ai import AI, web_search_tool
 from wardrobe.catalogue import item_line
 from wardrobe.config import get_settings
-from wardrobe.models import Condition, Item, utcnow
+from wardrobe.models import Condition, Item, ListingBase, utcnow
 from wardrobe.storage import media_file
 
 # Share of the purchase price a second-hand item typically fetches, by condition.
@@ -32,6 +32,13 @@ def heuristic_value(item: Item, today: date | None = None) -> float | None:
     years = ((today or date.today()) - item.purchase_date).days / 365 if item.purchase_date else 0
     age_factor = 1 - min(0.5, max(0.0, years) * YEARLY_DECAY)
     return round(item.purchase_price * CONDITION_SHARE[item.condition] * age_factor, 2)
+
+
+def resale_value(item: Item) -> tuple[float | None, bool]:
+    """Best known resale value and whether it is a real estimate (vs a rough heuristic)."""
+    if item.estimated_value is not None:
+        return item.estimated_value, True
+    return heuristic_value(item), False
 
 
 class Valuation(BaseModel):
@@ -63,7 +70,9 @@ def apply_valuation(item: Item, value: float | None, note: str) -> None:
     item.valued_at = utcnow()
 
 
-class ListingDraft(BaseModel):
+class ListingDraft(ListingBase):
+    """AI output schema; field descriptions guide the model."""
+
     title: str = Field(description="Marketplace title, under 60 characters")
     description: str
     price: float
@@ -71,7 +80,7 @@ class ListingDraft(BaseModel):
 
 def draft_listing(item: Item, platform: str, ai: AI | None) -> ListingDraft:
     """Listing text in the configured language (AI) or a plain template (offline)."""
-    price = item.estimated_value or heuristic_value(item) or 0.0
+    price = resale_value(item)[0] or 0.0
     if ai is None:
         facts = [
             f"Brand: {item.brand}" if item.brand else "",

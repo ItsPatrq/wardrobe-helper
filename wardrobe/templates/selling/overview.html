@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money %}
+{% from "_macros.html" import money, error_banner %}
 {% block title %}Selling{% endblock %}
 {% block content %}
 <h1>Selling &amp; value</h1>
+{{ error_banner(error) }}
 <p>Estimated resale value of your wardrobe: <strong>{{ money(total, settings().currency) }}</strong></p>
 
 <h2>Listings</h2>
@@ -18,11 +19,11 @@
 <h2>Your items</h2>
 <table>
   <tr><th>Item</th><th>Bought</th><th>Estimated value</th><th></th></tr>
-  {% for item in items %}
+  {% for item, value, estimated in items %}
   <tr>
     <td><a href="/wardrobe/{{ item.id }}">{{ item.name }}</a> <span class="muted">{{ item.condition.value }}</span></td>
     <td>{{ money(item.purchase_price, settings().currency) }}</td>
-    <td>{% if item.estimated_value is not none %}{{ money(item.estimated_value, settings().currency) }}{% else %}<span class="muted">{{ money(heuristic(item), settings().currency) }} (rough)</span>{% endif %}
+    <td>{{ money(value, settings().currency) }}{% if value is not none and not estimated %} <span class="muted">(rough)</span>{% endif %}
       {% if item.valuation_note %}<div class="muted" style="font-size: .8rem">{{ item.valuation_note }}</div>{% endif %}</td>
     <td class="row">
       <form method="post" action="/selling/items/{{ item.id }}/value"><button class="secondary">{{ 'Re-value' if item.valued_at else 'Value it' }}</button></form>

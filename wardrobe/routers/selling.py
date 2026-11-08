@@ -3,76 +3,92 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
+from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
-from wardrobe.ai import AIError
 from wardrobe.catalogue import owned_items
 from wardrobe.config import get_settings
-from wardrobe.models import Item, ItemStatus, Listing, ListingBase, ListingStatus
-from wardrobe.selling import ai_value, apply_valuation, draft_listing, heuristic_value
+from wardrobe.models import Item, Listing, ListingBase, ListingStatus
+from wardrobe.selling import (
+    ai_value,
+    apply_valuation,
+    draft_listing,
+    heuristic_value,
+    resale_value,
+)
 from wardrobe.shops import marketplaces
 from wardrobe.web import SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/selling", tags=["selling"])
 
-# What a listing's status means for the item it sells.
-ITEM_STATUS = {
-    ListingStatus.DRAFT: ItemStatus.OWNED,
-    ListingStatus.POSTED: ItemStatus.LISTED,
-    ListingStatus.SOLD: ItemStatus.SOLD,
-    ListingStatus.WITHDRAWN: ItemStatus.OWNED,
-}
-
 
 @router.get("")
-def overview(request: Request, session: SessionDep):
+def overview(request: Request, session: SessionDep, error: str = ""):
     items = owned_items(session)
-    listings = session.exec(select(Listing).order_by(col(Listing.created_at).desc())).all()
-    total = sum(i.estimated_value or heuristic_value(i) or 0 for i in items)
+    listings = session.exec(
+        select(Listing).options(selectinload(Listing.item)).order_by(col(Listing.created_at).desc())
+    ).all()
     return templates.TemplateResponse(
         request,
         "selling/overview.html",
-        {"items": items, "listings": listings, "total": total, "heuristic": heuristic_value},
+        {
+            "items": [(item, *resale_value(item)) for item in items],
+            "listings": listings,
+            "total": sum(resale_value(item)[0] or 0 for item in items),
+            "error": error,
+        },
     )
 
 
 @router.post("/items/{item_id}/value")
-def value_item(session: SessionDep, item_id: int, back: Annotated[str, Form()] = "/selling"):
+def value_item(session: SessionDep, item_id: int):
     item = get_or_404(session, Item, item_id)
-    ai, error = ai_module.get_ai(), None
-    if ai is None:
-        value = heuristic_value(item)
+    valuation, error = ai_module.run_ai(lambda ai: ai_value(item, ai))
+    if valuation:
+        currency = get_settings().currency
+        apply_valuation(item, valuation.suggested_price, (
+            f"{valuation.low:.0f}–{valuation.high:.0f} {currency}. {valuation.reasoning}"
+        ))  # fmt: skip
+    elif error == ai_module.NOT_CONFIGURED:
+        value, error = heuristic_value(item), ""
         apply_valuation(item, value, "" if value else "Add a purchase price for an estimate.")
-    else:
-        try:
-            valuation = ai_value(item, ai)
-            apply_valuation(item, valuation.suggested_price, (
-                f"{valuation.low:.0f}–{valuation.high:.0f} {get_settings().currency}. "
-                f"{valuation.reasoning}"
-            ))  # fmt: skip
-        except AIError as exc:
-            error = str(exc)
     session.commit()
-    return redirect(back, error)
+    return redirect("/selling", error)
+
+
+def listing_form(request: Request, item: Item, platform: str, use_ai: bool):
+    """Render a new-listing form with a draft (AI only when explicitly asked)."""
+    places = marketplaces()
+    platform = platform or (places[0].name if places else "")
+    draft, error = None, ""
+    if use_ai:
+        draft, error = ai_module.run_ai(lambda ai: draft_listing(item, platform, ai))
+    draft = draft or draft_listing(item, platform, None)
+    return templates.TemplateResponse(
+        request,
+        "selling/listing.html",
+        {
+            "listing": Listing(
+                **draft.model_dump(exclude={"platform"}), item_id=item.id, platform=platform
+            ),
+            "item": item,
+            "marketplaces": places,
+            "error": error,
+        },
+    )
 
 
 @router.get("/items/{item_id}/listing")
 def new_listing(request: Request, session: SessionDep, item_id: int, platform: str = ""):
-    item = get_or_404(session, Item, item_id)
-    places = marketplaces()
-    platform = platform or (places[0].name if places else "")
-    error = ""
-    try:
-        draft = draft_listing(item, platform, ai_module.get_ai())
-    except AIError as exc:
-        draft, error = draft_listing(item, platform, None), str(exc)
-    listing = Listing(item_id=item.id, platform=platform, **draft.model_dump())
-    return templates.TemplateResponse(
-        request,
-        "selling/listing.html",
-        {"listing": listing, "item": item, "marketplaces": places, "error": error},
-    )
+    return listing_form(request, get_or_404(session, Item, item_id), platform, use_ai=False)
+
+
+@router.post("/items/{item_id}/listing/draft")
+def ai_draft(
+    request: Request, session: SessionDep, item_id: int, platform: Annotated[str, Form()] = ""
+):
+    return listing_form(request, get_or_404(session, Item, item_id), platform, use_ai=True)
 
 
 @router.post("/items/{item_id}/listing")
@@ -87,13 +103,17 @@ def create_listing(session: SessionDep, item_id: int, data: Annotated[ListingBas
 @router.get("/listings/{listing_id}")
 def show_listing(request: Request, session: SessionDep, listing_id: int):
     listing = get_or_404(session, Listing, listing_id)
-    sell_url = next((m.sell_url for m in marketplaces() if m.name == listing.platform), "")
+    places = marketplaces()
     return templates.TemplateResponse(
         request,
         "selling/listing.html",
-        {"listing": listing, "item": listing.item, "marketplaces": marketplaces(),
-         "sell_url": sell_url},
-    )  # fmt: skip
+        {
+            "listing": listing,
+            "item": listing.item,
+            "marketplaces": places,
+            "sell_url": next((m.sell_url for m in places if m.name == listing.platform), ""),
+        },
+    )
 
 
 @router.post("/listings/{listing_id}")
@@ -105,8 +125,7 @@ def update_listing(
 ):
     listing = get_or_404(session, Listing, listing_id)
     listing.sqlmodel_update(data.model_dump())
-    listing.status = status
-    listing.item.status = ITEM_STATUS[status]
+    listing.set_status(status)
     session.commit()
     return redirect(f"/selling/listings/{listing_id}")
 
@@ -115,7 +134,7 @@ def update_listing(
 def delete_listing(session: SessionDep, listing_id: int):
     listing = get_or_404(session, Listing, listing_id)
     if listing.status == ListingStatus.POSTED:
-        listing.item.status = ItemStatus.OWNED
+        listing.set_status(ListingStatus.WITHDRAWN)
     session.delete(listing)
     session.commit()
     return redirect("/selling")

@@ -8,12 +8,11 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
-from wardrobe.ai import AIError
-from wardrobe.catalogue import owned_items
+from wardrobe.catalogue import items_by_ids, owned_items
 from wardrobe.lookbook import feedback
-from wardrobe.models import Item, LookPhoto, Outfit
+from wardrobe.models import LookPhoto, Outfit
 from wardrobe.storage import delete_media, save_image
-from wardrobe.web import SessionDep, get_or_404, redirect, templates
+from wardrobe.web import ItemIds, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/lookbook", tags=["lookbook"])
 
@@ -65,12 +64,12 @@ def show_look(request: Request, session: SessionDep, look_id: int, error: str = 
 def update_look(
     session: SessionDep,
     look_id: int,
-    item_ids: Annotated[list[int], Form(alias="item_id", default_factory=list)],
+    item_ids: ItemIds,
     notes: Annotated[str, Form()] = "",
     rating: Annotated[int | None, Form(ge=1, le=5)] = None,
 ):
     look = get_or_404(session, LookPhoto, look_id)
-    look.items = list(session.exec(select(Item).where(col(Item.id).in_(item_ids))).all())
+    look.items = items_by_ids(session, item_ids)
     look.notes, look.rating = notes, rating
     session.commit()
     return redirect(f"/lookbook/{look_id}")
@@ -79,15 +78,11 @@ def update_look(
 @router.post("/{look_id}/feedback")
 def ask_feedback(session: SessionDep, look_id: int):
     look = get_or_404(session, LookPhoto, look_id)
-    ai = ai_module.get_ai()
-    if ai is None:
-        return redirect(f"/lookbook/{look_id}", "AI is not configured")
-    try:
-        look.ai_feedback = feedback(look, ai)
-    except AIError as exc:
-        return redirect(f"/lookbook/{look_id}", str(exc))
-    session.commit()
-    return redirect(f"/lookbook/{look_id}")
+    text, error = ai_module.run_ai(lambda ai: feedback(look, ai))
+    if text:
+        look.ai_feedback = text
+        session.commit()
+    return redirect(f"/lookbook/{look_id}", error)
 
 
 @router.post("/{look_id}/delete")

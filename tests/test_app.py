@@ -16,7 +16,7 @@ def test_redirect_stays_on_site():
     assert redirect("/shopping", "oops").headers["location"] == "/shopping?error=oops"
 
 
-def test_init_db_adds_new_columns_to_old_tables(tmp_path, monkeypatch):
+def test_init_db_adds_new_columns_to_old_tables():
     from sqlalchemy import inspect, text
 
     from wardrobe import db
