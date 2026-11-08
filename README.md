@@ -57,11 +57,9 @@ Built-in shop and marketplace links cover Poland, Germany, the UK and the US
 uv run wardrobe serve                                   # web app
 uv run wardrobe refresh-prices                          # check tracked prices, print drops
 uv run wardrobe import-inspirations ~/Pictures/*.jpg --source instagram --analyze
-uv run wardrobe launchd-plist --hour 9 > ~/Library/LaunchAgents/local.wardrobe-helper.refresh-prices.plist
-launchctl load ~/Library/LaunchAgents/local.wardrobe-helper.refresh-prices.plist
 ```
 
-On Linux use cron instead: `0 9 * * * cd /path/to/repo && uv run wardrobe refresh-prices`.
+To check prices every day, see [docs/schedule-price-checks.md](docs/schedule-price-checks.md).
 
 ## Honest limitations
 

@@ -32,7 +32,7 @@ def test_init_db_adds_new_columns_to_old_tables():
         assert connection.execute(text("SELECT times_worn FROM item")).scalar() == 0
 
 
-def test_cli_import_inspirations_and_plist(tmp_path, capsys, session):
+def test_cli_import_inspirations(tmp_path, capsys, session):
     from tests.helpers import png_bytes
     from wardrobe.cli import main
     from wardrobe.models import Inspiration
@@ -41,12 +41,9 @@ def test_cli_import_inspirations_and_plist(tmp_path, capsys, session):
     photo.write_bytes(png_bytes((100, 200)))
     main(["import-inspirations", str(photo), "--source", "instagram", "--analyze"])
     out = capsys.readouterr().out
-    assert "Added look.png as inspiration #1" in out and "not configured" in out
+    assert "Added look.png as inspiration #1 — 0 pieces" in out
     session.expire_all()
     assert session.get(Inspiration, 1).source == "instagram"
-
-    main(["launchd-plist", "--hour", "7"])
-    assert "<integer>7</integer>" in capsys.readouterr().out
 
 
 def test_dashboard_counts(client, session):

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
+from wardrobe.catalogue import current_deals
 from wardrobe.models import InspirationPiece, Product
 from wardrobe.pricing import refresh, refresh_all, shop_name
 from wardrobe.shopping import find_products
@@ -21,11 +22,10 @@ def overview(request: Request, session: SessionDep, error: str = ""):
     products = session.exec(
         select(Product).order_by(col(Product.tracked).desc(), col(Product.created_at).desc())
     ).all()
-    deals = [p for p in products if p.tracked and p.discount_percent]
     return templates.TemplateResponse(
         request,
         "shopping/overview.html",
-        {"products": products, "deals": deals, "error": error},
+        {"products": products, "deals": current_deals(session), "error": error},
     )
 
 

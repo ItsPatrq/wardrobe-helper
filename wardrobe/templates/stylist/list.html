@@ -2,7 +2,7 @@
 {% block title %}Stylist{% endblock %}
 {% block content %}
 <h1>Your stylist</h1>
-{% if not ai_enabled() %}<p class="card error">The stylist needs an AI provider. Set <code>WARDROBE_AI_PROVIDER=anthropic</code> and an API key in <code>.env</code>.</p>{% endif %}
+{% if not ai_enabled() %}<p class="card error">The stylist needs an AI provider. {{ ai_not_configured }}</p>{% endif %}
 <form class="card stack" method="post" action="/stylist">
   <label>Ask anything <textarea name="message" rows="3" required placeholder="What should I wear to a friend's wedding in October? / What one item would add the most to my wardrobe?"></textarea></label>
   <div><button>Ask</button></div>

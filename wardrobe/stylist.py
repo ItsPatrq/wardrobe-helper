@@ -1,11 +1,20 @@
 """The AI stylist: a conversation grounded in everything the app knows."""
 
-from sqlalchemy.orm import selectinload
-from sqlmodel import Session, col, select
+from sqlmodel import Session
 
 from wardrobe.ai import AI
-from wardrobe.catalogue import inspirations_block, owned_items, owner_block, wardrobe_block
-from wardrobe.models import ChatMessage, Conversation, LookPhoto, Outfit, Product
+from wardrobe.catalogue import (
+    deals_block,
+    inspirations_block,
+    looks_block,
+    outfits_block,
+    owned_items,
+    owner_block,
+    wardrobe_block,
+)
+from wardrobe.models import ChatMessage, Conversation
+
+HISTORY_LIMIT = 40  # messages of past conversation sent back to the model
 
 GUIDE = """You are the owner's personal menswear stylist inside their wardrobe app.
 You know their wardrobe, the looks they admire, their saved outfits, photos of them in
@@ -21,41 +30,8 @@ How to help:
 - Be honest but kind. Keep answers short unless asked for detail."""
 
 
-def outfits_block(session: Session, limit: int = 20) -> str:
-    outfits = session.exec(
-        select(Outfit).options(selectinload(Outfit.items))
-        .order_by(col(Outfit.created_at).desc()).limit(limit)
-    ).all()  # fmt: skip
-    lines = [
-        f"- {o.name or 'Outfit'}{f' ({o.rating}/5)' if o.rating else ''}: "
-        + ", ".join(f"#{i.id} {i.name}" for i in o.items)
-        for o in outfits
-    ]
-    return "<saved_outfits>\n" + ("\n".join(lines) or "(none)") + "\n</saved_outfits>"
-
-
-def looks_block(session: Session, limit: int = 5) -> str:
-    looks = session.exec(
-        select(LookPhoto).where(LookPhoto.ai_feedback != "")
-        .order_by(col(LookPhoto.taken_on).desc()).limit(limit)
-    ).all()  # fmt: skip
-    lines = [f"- {look.taken_on}: {look.ai_feedback.splitlines()[0]}" for look in looks]
-    return (
-        "<recent_photo_feedback>\n" + ("\n".join(lines) or "(none)") + "\n</recent_photo_feedback>"
-    )
-
-
-def deals_block(session: Session, limit: int = 10) -> str:
-    products = session.exec(select(Product).where(col(Product.tracked))).all()
-    deals = sorted((p for p in products if p.discount_percent), key=lambda p: -p.discount_percent)
-    lines = [
-        f"- {p.title} at {p.shop}: {p.price} {p.currency} (-{p.discount_percent}%)"
-        for p in deals[:limit]
-    ]
-    return "<current_deals>\n" + ("\n".join(lines) or "(none)") + "\n</current_deals>"
-
-
 def system_prompt(session: Session) -> str:
+    # Stable context first and fast-changing blocks last, to keep the prompt cache warm.
     return "\n\n".join([
         GUIDE,
         owner_block(),
@@ -67,14 +43,15 @@ def system_prompt(session: Session) -> str:
     ])  # fmt: skip
 
 
-def reply(session: Session, conversation: Conversation, text: str, ai: AI) -> ChatMessage:
-    """Store the owner's message, ask the stylist, store and return the answer."""
-    question = ChatMessage(conversation_id=conversation.id, role="user", content=text)
+def reply(session: Session, conversation: Conversation, text: str, ai: AI) -> None:
+    """Ask the stylist and store both the owner's message and the answer."""
     history = [{"role": m.role, "content": m.content} for m in conversation.messages]
-    history.append({"role": "user", "content": text})
-    answer_text = ai.chat(system_prompt(session), history)
-    answer = ChatMessage(conversation_id=conversation.id, role="assistant", content=answer_text)
+    history = [*history[-HISTORY_LIMIT:], {"role": "user", "content": text}]
+    answer = ai.chat(system_prompt(session), history)
     conversation.title = conversation.title or text[:60]
-    session.add_all([question, answer, conversation])
+    session.add_all([
+        ChatMessage(conversation_id=conversation.id, role="user", content=text),
+        ChatMessage(conversation_id=conversation.id, role="assistant", content=answer),
+        conversation,
+    ])  # fmt: skip
     session.commit()
-    return answer

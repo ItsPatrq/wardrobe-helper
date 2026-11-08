@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, Request
 from sqlalchemy import func
-from sqlmodel import col, select
+from sqlmodel import select
 
-from wardrobe.catalogue import owned_items
-from wardrobe.models import Inspiration, LookPhoto, Outfit, Product
+from wardrobe.catalogue import current_deals
+from wardrobe.models import Inspiration, Item, ItemStatus, LookPhoto, Outfit
 from wardrobe.web import SessionDep, templates
 
 router = APIRouter(tags=["home"])
@@ -13,25 +13,21 @@ router = APIRouter(tags=["home"])
 
 @router.get("/")
 def home(request: Request, session: SessionDep):
-    def count(model) -> int:
-        return session.exec(select(func.count()).select_from(model)).one()
+    def count(model, *where) -> int:
+        return session.exec(select(func.count()).select_from(model).where(*where)).one()
 
-    items = owned_items(session)
-    deals = [
-        p for p in session.exec(select(Product).where(col(Product.tracked))).all()
-        if p.discount_percent
-    ]  # fmt: skip
+    owned = Item.status == ItemStatus.OWNED
     return templates.TemplateResponse(
         request,
         "home.html",
         {
-            "item_count": len(items),
+            "item_count": count(Item, owned),
             "counts": {
                 "outfits": count(Outfit),
                 "inspirations": count(Inspiration),
                 "lookbook": count(LookPhoto),
             },
-            "deals": sorted(deals, key=lambda p: -p.discount_percent)[:4],
-            "unworn": [i for i in items if not i.times_worn][:8],
+            "deals": current_deals(session, 4),
+            "unworn": session.exec(select(Item).where(owned, Item.times_worn == 0).limit(8)).all(),
         },
     )
