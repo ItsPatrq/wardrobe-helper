@@ -31,7 +31,8 @@ def current_deals(session: Session, limit: int | None = None) -> list[Product]:
     reference = func.coalesce(Product.regular_price, Product.highest_price)
     query = (
         select(Product)
-        .where(col(Product.tracked), col(Product.price).is_not(None), reference > Product.price)
+        # 0.995: discounts that round to 0% are not deals
+        .where(col(Product.tracked), col(Product.price) < reference * 0.995)
         .order_by(Product.price / reference)
         .limit(limit)
     )

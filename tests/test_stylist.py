@@ -49,7 +49,8 @@ def test_chat_uses_full_context_and_keeps_history(client, session, fake_ai):
 
 def test_chat_without_ai_explains(client):
     response = client.post("/stylist", data={"message": "hi"}, follow_redirects=False)
-    assert "not+configured" in response.headers["location"]
+    assert response.headers["location"].startswith("/stylist?error=AI+is+not+configured")
+    assert "Conversation" not in client.get("/stylist").text.split("Past conversations")[1]
     assert "needs an AI provider" in client.get("/stylist").text
 
 

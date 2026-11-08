@@ -14,17 +14,26 @@ router = APIRouter(prefix="/stylist", tags=["stylist"])
 
 
 @router.get("")
-def conversations(request: Request, session: SessionDep):
+def conversations(request: Request, session: SessionDep, error: str = ""):
     chats = session.exec(select(Conversation).order_by(col(Conversation.created_at).desc())).all()
-    return templates.TemplateResponse(request, "stylist/list.html", {"conversations": chats})
+    return templates.TemplateResponse(
+        request, "stylist/list.html", {"conversations": chats, "error": error}
+    )
 
 
 @router.post("")
 def start(session: SessionDep, message: Annotated[str, Form()]):
+    if not message.strip():
+        return redirect("/stylist", "Write a message first")
     conversation = Conversation()
     session.add(conversation)
     session.commit()
-    return send(session, conversation.id, message)
+    _, error = ai_module.run_ai(lambda ai: reply(session, conversation, message.strip(), ai))
+    if error:  # don't keep an empty conversation around
+        session.delete(conversation)
+        session.commit()
+        return redirect("/stylist", error)
+    return redirect(f"/stylist/{conversation.id}")
 
 
 @router.get("/{conversation_id}")
@@ -38,6 +47,8 @@ def show(request: Request, session: SessionDep, conversation_id: int, error: str
 @router.post("/{conversation_id}")
 def send(session: SessionDep, conversation_id: int, message: Annotated[str, Form()]):
     conversation = get_or_404(session, Conversation, conversation_id)
+    if not message.strip():
+        return redirect(f"/stylist/{conversation_id}", "Write a message first")
     _, error = ai_module.run_ai(lambda ai: reply(session, conversation, message.strip(), ai))
     return redirect(f"/stylist/{conversation_id}", error)
 
