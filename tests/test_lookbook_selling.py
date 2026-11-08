@@ -6,7 +6,16 @@ from sqlmodel import select
 from tests.helpers import FakeAI, png_bytes
 from wardrobe import ai, config
 from wardrobe.lookbook import LookFeedback
-from wardrobe.models import Category, Condition, Item, ItemStatus, Listing, LookPhoto, Outfit
+from wardrobe.models import (
+    Category,
+    Condition,
+    Item,
+    ItemStatus,
+    Listing,
+    ListingStatus,
+    LookPhoto,
+    Outfit,
+)
 from wardrobe.selling import ListingDraft, Valuation, heuristic_value
 
 
@@ -146,3 +155,22 @@ def test_ai_listing_draft(client, tee, enable_ai):
     page = client.post(f"/selling/items/{tee.id}/listing/draft", data={"platform": "OLX"}).text
     assert "Biały T-shirt COS" in page
     assert "OLX listing" in fake.calls[0]["instructions"]
+
+
+def test_editing_draft_keeps_status_of_item_sold_elsewhere(session, tee):
+    tee.status = ItemStatus.SOLD
+    listing = Listing(item=tee, platform="OLX")
+    session.add(listing)
+    listing.set_status(ListingStatus.WITHDRAWN)
+    assert tee.status == ItemStatus.SOLD
+    listing.set_status(ListingStatus.POSTED)
+    listing.set_status(ListingStatus.DRAFT)
+    assert tee.status == ItemStatus.OWNED
+
+
+def test_sold_items_stay_tagged_on_looks(client, session, tee):
+    lid = look_id(upload_look(client))
+    client.post(f"/lookbook/{lid}", data={"item_id": [tee.id]})
+    tee.status = ItemStatus.SOLD
+    session.commit()
+    assert f'value="{tee.id}" checked' in client.get(f"/lookbook/{lid}").text

@@ -306,8 +306,10 @@ class Listing(ListingBase, table=True):
 
     def set_status(self, status: ListingStatus) -> None:
         """Change the listing status and keep the item's status in step with it."""
-        self.status = status
-        self.item.status = {
-            ListingStatus.POSTED: ItemStatus.LISTED,
-            ListingStatus.SOLD: ItemStatus.SOLD,
-        }.get(status, ItemStatus.OWNED)
+        previous, self.status = self.status, status
+        if status == ListingStatus.POSTED:
+            self.item.status = ItemStatus.LISTED
+        elif status == ListingStatus.SOLD:
+            self.item.status = ItemStatus.SOLD
+        elif previous in (ListingStatus.POSTED, ListingStatus.SOLD):
+            self.item.status = ItemStatus.OWNED  # this listing no longer holds the item

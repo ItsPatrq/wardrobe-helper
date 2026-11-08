@@ -10,7 +10,7 @@ from sqlmodel import col, select
 from wardrobe import ai as ai_module
 from wardrobe.catalogue import items_by_ids, owned_items
 from wardrobe.lookbook import feedback
-from wardrobe.models import LookPhoto, Outfit
+from wardrobe.models import Item, LookPhoto, Outfit
 from wardrobe.storage import delete_media, save_image
 from wardrobe.web import ItemIds, SessionDep, get_or_404, redirect, templates
 
@@ -49,13 +49,19 @@ def add_look(
     return redirect(f"/lookbook/{look.id}")
 
 
+def pickable(session: SessionDep, look: LookPhoto) -> list[Item]:
+    """Owned items plus anything already tagged (even if since sold)."""
+    owned = owned_items(session)
+    return owned + [i for i in look.items if i not in owned]
+
+
 @router.get("/{look_id}")
 def show_look(request: Request, session: SessionDep, look_id: int, error: str = ""):
     look = get_or_404(session, LookPhoto, look_id)
     return templates.TemplateResponse(
         request,
         "lookbook/detail.html",
-        {"look": look, "items": owned_items(session), "worn": {i.id for i in look.items},
+        {"look": look, "items": pickable(session, look), "worn": {i.id for i in look.items},
          "error": error},
     )  # fmt: skip
 
