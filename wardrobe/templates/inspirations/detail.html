@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo, select %}
+{% block title %}{{ inspiration.title or 'Inspiration' }}{% endblock %}
+{% macro piece_fields(p) %}
+  <label>Name <input name="name" required value="{{ p.name if p else '' }}"></label>
+  <label>Category {{ select('category', categories, p.category if p else 'other') }}</label>
+  {% for field, label in [('color', 'Colour'), ('material', 'Material'), ('fit', 'Fit'), ('details', 'Details'), ('brand_guess', 'Brand'), ('search_query', 'Search query (EN)'), ('search_query_local', 'Search query (local)')] %}
+  <label>{{ label }} <input name="{{ field }}" value="{{ p[field] if p else '' }}"></label>
+  {% endfor %}
+{% endmacro %}
+{% block content %}
+{% if error %}<p class="card" style="border-color: var(--bad)">AI analysis failed: {{ error }}</p>{% endif %}
+<div class="detail">
+  <div>{{ photo(inspiration.photo, inspiration.title) }}</div>
+  <div>
+    <h1>{{ inspiration.title or 'Untitled look' }}</h1>
+    <div class="row">{% for t in inspiration.style_tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+    {% if inspiration.summary %}<p>{{ inspiration.summary }}</p>{% endif %}
+    {% if inspiration.source %}<p class="muted">Source: {{ inspiration.source }}</p>{% endif %}
+    {% if inspiration.notes %}<p class="muted">{{ inspiration.notes }}</p>{% endif %}
+    <div class="row">
+      {% if ai_enabled %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button>{{ 'Re-analyse' if pieces else 'Analyse with AI' }}</button></form>{% endif %}
+      <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this inspiration?')"><button class="secondary">Delete</button></form>
+    </div>
+  </div>
+</div>
+
+<h2>Pieces</h2>
+<div class="pieces">
+  {% for piece, matches in pieces %}
+  <div class="card piece">
+    {% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }}">{% endif %}
+    <div>
+      <strong>{{ piece.name }}</strong>
+      <div class="row">
+        <span class="tag">{{ piece.category.value }}</span>
+        {% for v in [piece.color, piece.material, piece.fit, piece.brand_guess] if v %}<span class="tag">{{ v }}</span>{% endfor %}
+      </div>
+      {% if piece.details %}<p class="muted">{{ piece.details }}</p>{% endif %}
+      {% if piece.search_query %}<p>Search: <code>{{ piece.search_query }}</code>{% if piece.search_query_local %} · <code>{{ piece.search_query_local }}</code>{% endif %}</p>{% endif %}
+      {% if matches %}
+      <p>Similar in your wardrobe:
+        {% for item in matches %}<a href="/wardrobe/{{ item.id }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}
+      </p>
+      {% endif %}
+      <details>
+        <summary>Edit</summary>
+        <form class="stack" method="post" action="/inspirations/pieces/{{ piece.id }}">
+          {{ piece_fields(piece) }}
+          <div class="row"><button>Save</button></div>
+        </form>
+        <form method="post" action="/inspirations/pieces/{{ piece.id }}/delete"><button class="secondary">Remove piece</button></form>
+      </details>
+    </div>
+  </div>
+  {% else %}
+  <p class="muted">No pieces yet.{% if not ai_enabled %} Enable an AI provider to detect them automatically, or add them by hand.{% endif %}</p>
+  {% endfor %}
+</div>
+
+<details class="card" style="margin-top: 1rem">
+  <summary>Add a piece by hand</summary>
+  <form class="stack" method="post" action="/inspirations/{{ inspiration.id }}/pieces">
+    {{ piece_fields(none) }}
+    <div><button>Add piece</button></div>
+  </form>
+</details>
+{% endblock %}

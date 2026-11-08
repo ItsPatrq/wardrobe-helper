@@ -4,7 +4,7 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from pydantic import model_validator
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Relationship, SQLModel
 
 
 class Category(StrEnum):
@@ -102,3 +102,46 @@ class Item(ItemBase, table=True):
     @property
     def tag_list(self) -> list[str]:
         return [t.strip() for t in self.tags.split(",") if t.strip()]
+
+
+class Inspiration(SQLModel, table=True):
+    """A photo of a look the owner would like to recreate."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    photo: str
+    title: str = ""
+    source: str = ""  # where it came from: URL, account name…
+    notes: str = ""
+    summary: str = ""  # AI description of the overall look
+    style_tags: str = ""  # comma separated
+    created_at: datetime = Field(default_factory=utcnow)
+
+    pieces: list["InspirationPiece"] = Relationship(
+        back_populates="inspiration", cascade_delete=True
+    )
+
+    @property
+    def style_tag_list(self) -> list[str]:
+        return [t.strip() for t in self.style_tags.split(",") if t.strip()]
+
+
+class PieceBase(FormModel):
+    category: Category = Category.OTHER
+    name: str  # how a shop would title it, e.g. "Navy NY Yankees baseball cap"
+    color: str = ""
+    material: str = ""
+    fit: str = ""
+    details: str = ""
+    brand_guess: str = ""
+    search_query: str = ""  # English shopping query
+    search_query_local: str = ""  # query in the configured language
+
+
+class InspirationPiece(PieceBase, table=True):
+    """One garment, shoe or accessory identified in an inspiration photo."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    inspiration_id: int = Field(foreign_key="inspiration.id", index=True, ondelete="CASCADE")
+    crop: str | None = None  # media path of the piece cut out of the photo
+
+    inspiration: Inspiration = Relationship(back_populates="pieces")

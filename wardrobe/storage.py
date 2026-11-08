@@ -32,8 +32,13 @@ def save_image(upload: UploadFile | None, folder: str) -> str | None:
         image = ImageOps.exif_transpose(image).convert("RGB")
     except (UnidentifiedImageError, OSError) as exc:
         raise HTTPException(status_code=400, detail="Uploaded file is not an image") from exc
+    return store_image(image, folder)
+
+
+def store_image(image: Image.Image, folder: str) -> str:
+    """Write an RGB image plus its preview into ``folder``; return the media-relative path."""
     relative = f"{folder}/{uuid.uuid4().hex}.jpg"
-    target = get_settings().media_dir / relative
+    target = media_file(relative)
     target.parent.mkdir(parents=True, exist_ok=True)
     image.save(target, "JPEG", quality=88)
     image.thumbnail((THUMB_SIDE, THUMB_SIDE))
@@ -41,8 +46,11 @@ def save_image(upload: UploadFile | None, folder: str) -> str | None:
     return relative
 
 
+def media_file(relative: str) -> Path:
+    return get_settings().media_dir / relative
+
+
 def delete_media(relative: str | None) -> None:
     if relative:
-        media_dir = get_settings().media_dir
         for path in (relative, thumb_of(relative)):
-            (media_dir / path).unlink(missing_ok=True)
+            media_file(path).unlink(missing_ok=True)

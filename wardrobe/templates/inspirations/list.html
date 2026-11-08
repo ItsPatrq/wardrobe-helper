@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo %}
+{% block title %}Inspirations{% endblock %}
+{% block content %}
+<h1>Inspirations</h1>
+<form class="card stack" method="post" action="/inspirations" enctype="multipart/form-data">
+  <strong>Add a look you like</strong>
+  <label>Photo <input type="file" name="photo" accept="image/*" required></label>
+  <label>Source <input name="source" placeholder="Instagram account, URL…"></label>
+  <label>Notes <input name="notes" placeholder="What do you like about it?"></label>
+  <div><button type="submit">Add{% if settings().ai_provider != 'none' %} &amp; analyse{% endif %}</button></div>
+</form>
+<div class="grid" style="margin-top: 1rem">
+  {% for insp in inspirations %}
+  <a class="card" href="/inspirations/{{ insp.id }}">
+    {{ photo(insp.photo, insp.title or 'Inspiration', small=true) }}
+    <strong>{{ insp.title or 'Untitled look' }}</strong>
+    <div class="muted">{{ insp.pieces|length }} pieces</div>
+  </a>
+  {% else %}
+  <p class="muted">No inspirations yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
