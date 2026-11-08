@@ -1,0 +1,175 @@
+[
+  {
+    "name": "Google Shopping",
+    "search_url": "https://www.google.com/search?tbm=shop&q={query}",
+    "countries": [],
+    "kind": "comparison"
+  },
+  {
+    "name": "Zalando",
+    "search_url": "https://www.zalando.pl/katalog/?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Answear",
+    "search_url": "https://answear.com/pl/k/on?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Modivo",
+    "search_url": "https://modivo.pl/search?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Sizeer",
+    "search_url": "https://sizeer.com/pl/search?query={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Footshop",
+    "search_url": "https://www.footshop.pl/pl/search?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "H&M",
+    "search_url": "https://www2.hm.com/pl_pl/search-results.html?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Zara",
+    "search_url": "https://www.zara.com/pl/pl/search?searchTerm={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Reserved",
+    "search_url": "https://www.reserved.com/pl/pl/search?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Allegro",
+    "search_url": "https://allegro.pl/listing?string={query}",
+    "countries": [
+      "PL"
+    ],
+    "kind": "marketplace",
+    "local_query": true
+  },
+  {
+    "name": "Ceneo",
+    "search_url": "https://www.ceneo.pl/szukaj-{query}",
+    "countries": [
+      "PL"
+    ],
+    "kind": "comparison",
+    "local_query": true
+  },
+  {
+    "name": "Vinted",
+    "search_url": "https://www.vinted.pl/catalog?search_text={query}",
+    "countries": [
+      "PL"
+    ],
+    "kind": "second-hand",
+    "local_query": true
+  },
+  {
+    "name": "OLX",
+    "search_url": "https://www.olx.pl/oferty/q-{query}/",
+    "countries": [
+      "PL"
+    ],
+    "kind": "second-hand",
+    "local_query": true
+  },
+  {
+    "name": "Zalando",
+    "search_url": "https://www.zalando.de/katalog/?q={query}",
+    "countries": [
+      "DE"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Vinted",
+    "search_url": "https://www.vinted.de/catalog?search_text={query}",
+    "countries": [
+      "DE"
+    ],
+    "kind": "second-hand",
+    "local_query": true
+  },
+  {
+    "name": "ASOS",
+    "search_url": "https://www.asos.com/search/?q={query}",
+    "countries": [
+      "GB"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "END.",
+    "search_url": "https://www.endclothing.com/gb/catalogsearch/result/?q={query}",
+    "countries": [
+      "GB"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Vinted",
+    "search_url": "https://www.vinted.co.uk/catalog?search_text={query}",
+    "countries": [
+      "GB"
+    ],
+    "kind": "second-hand",
+    "local_query": true
+  },
+  {
+    "name": "Nordstrom",
+    "search_url": "https://www.nordstrom.com/sr?keyword={query}",
+    "countries": [
+      "US"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "SSENSE",
+    "search_url": "https://www.ssense.com/en-us/men?q={query}",
+    "countries": [
+      "US"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Grailed",
+    "search_url": "https://www.grailed.com/shop?query={query}",
+    "countries": [
+      "US"
+    ],
+    "kind": "second-hand",
+    "local_query": true
+  }
+]
