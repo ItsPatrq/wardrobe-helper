@@ -4,7 +4,7 @@ from PIL import Image
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from wardrobe.ai import AI
+from wardrobe.ai import AI, NOT_CONFIGURED, run_ai
 from wardrobe.config import get_settings
 from wardrobe.models import Inspiration, InspirationPiece, PieceBase
 from wardrobe.storage import delete_media, media_file, store_image
@@ -85,3 +85,19 @@ def analyze(session: Session, inspiration: Inspiration, ai: AI) -> None:
     session.commit()
     for crop in old_crops:
         delete_media(crop)
+
+
+def analysis_error(session: Session, inspiration: Inspiration) -> str | None:
+    """Analyse with AI when configured; return a message to show if it failed."""
+    _, error = run_ai(lambda ai: analyze(session, inspiration, ai))
+    return None if error == NOT_CONFIGURED else error or None
+
+
+def add_inspiration(
+    session: Session, photo: str, source: str = "", notes: str = "", analyse: bool = True
+) -> tuple[Inspiration, str | None]:
+    """Save a new inspiration (photo already stored) and optionally analyse it."""
+    inspiration = Inspiration(photo=photo, source=source, notes=notes)
+    session.add(inspiration)
+    session.commit()
+    return inspiration, analysis_error(session, inspiration) if analyse else None

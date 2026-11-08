@@ -11,6 +11,6 @@ goes through `/simplify` and `/code-review`, and is merged into `main`.
 - [x] 6. Outfit builder — compose outfits, collage preview, rule + AI suggestions
 - [x] 7. Lookbook — photos of me wearing outfits, linked to items
 - [x] 8. Valuation & selling — resale estimate, marketplace listing drafts
-- [ ] 9. AI stylist chat — conversational advice grounded in the whole database
+- [x] 9. AI stylist chat — conversational advice grounded in the whole database
 - [ ] 10. Local setup — country and currency config, seed data, scheduled price refresh
 - [ ] 11. Remote repository — GitHub repo, push, CI green

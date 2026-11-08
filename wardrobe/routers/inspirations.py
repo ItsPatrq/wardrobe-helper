@@ -6,20 +6,13 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from wardrobe import ai as ai_module
-from wardrobe.inspirations import analyze
+from wardrobe.inspirations import add_inspiration, analysis_error
 from wardrobe.matching import similar_items
 from wardrobe.models import Inspiration, InspirationPiece, PieceBase
 from wardrobe.storage import delete_media, save_image
 from wardrobe.web import SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/inspirations", tags=["inspirations"])
-
-
-def run_analysis(session: SessionDep, inspiration: Inspiration) -> str | None:
-    """Analyse with AI when enabled; return an error message to show, if any."""
-    _, error = ai_module.run_ai(lambda ai: analyze(session, inspiration, ai))
-    return None if error == ai_module.NOT_CONFIGURED else error or None
 
 
 def detail_url(inspiration_id: int, error: str | None = None):
@@ -48,10 +41,8 @@ def create_inspiration(
     path = save_image(photo, "inspirations")
     if path is None:
         raise HTTPException(status_code=400, detail="A photo is required")
-    inspiration = Inspiration(photo=path, source=source, notes=notes)
-    session.add(inspiration)
-    session.commit()
-    return detail_url(inspiration.id, run_analysis(session, inspiration))
+    inspiration, error = add_inspiration(session, path, source, notes)
+    return detail_url(inspiration.id, error)
 
 
 @router.get("/{inspiration_id}")
@@ -72,7 +63,7 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
 @router.post("/{inspiration_id}/analyze")
 def reanalyze(session: SessionDep, inspiration_id: int):
     inspiration = get_or_404(session, Inspiration, inspiration_id)
-    return detail_url(inspiration_id, run_analysis(session, inspiration))
+    return detail_url(inspiration_id, analysis_error(session, inspiration))
 
 
 @router.post("/{inspiration_id}/delete")

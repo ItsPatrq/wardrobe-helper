@@ -2,6 +2,7 @@
 
 import zlib
 from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 
 from sqlalchemy import Engine, event, inspect, text
@@ -64,6 +65,14 @@ def add_missing_columns(engine: Engine) -> None:
                 connection.execute(
                     text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}{clause}')
                 )
+
+
+@contextmanager
+def session_scope() -> Iterator[Session]:
+    """Initialised database session for scripts and the CLI."""
+    init_db()
+    with Session(get_engine()) as session:
+        yield session
 
 
 def get_session() -> Iterator[Session]:

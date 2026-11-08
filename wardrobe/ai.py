@@ -84,7 +84,13 @@ class AI:
 
     def chat(self, system: str, messages: list[dict], effort: Effort = "low") -> str:
         """Plain conversational reply (used by the stylist)."""
-        response = self._send(self.client.beta.messages.create, effort, system, messages)
+        response = self._send(
+            self.client.beta.messages.create,
+            effort,
+            system,
+            messages,
+            cache_control={"type": "ephemeral"},  # the large context repeats every turn
+        )
         return "".join(block.text for block in response.content if block.type == "text")
 
 

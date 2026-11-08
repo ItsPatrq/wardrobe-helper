@@ -1,5 +1,6 @@
 """Shared web helpers: Jinja templates and common dependencies."""
 
+import re
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
@@ -7,9 +8,10 @@ from urllib.parse import urlencode
 from fastapi import Depends, Form, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from sqlmodel import Session
 
-from wardrobe.ai import ai_enabled
+from wardrobe.ai import NOT_CONFIGURED, ai_enabled
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
 from wardrobe.models import Category, Condition, Formality, ItemStatus, ListingStatus, Season
@@ -19,6 +21,7 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(
     settings=get_settings,
     ai_enabled=ai_enabled,
+    ai_not_configured=NOT_CONFIGURED,
     categories=list(Category),
     formalities=list(Formality),
     seasons=list(Season),
@@ -27,6 +30,14 @@ templates.env.globals.update(
     listing_statuses=list(ListingStatus),
 )
 templates.env.filters["thumb"] = thumb_of
+
+
+def link_items(text: str) -> Markup:
+    """Escape text and turn "#12" item references into links to the wardrobe."""
+    return Markup(re.sub(r"#(\d+)", r'<a href="/wardrobe/\1">#\1</a>', str(escape(text))))
+
+
+templates.env.filters["link_items"] = link_items
 
 SessionDep = Annotated[Session, Depends(get_session)]
 # Checkbox lists of owned items ("item_id" repeated); empty when nothing is ticked.

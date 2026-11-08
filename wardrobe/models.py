@@ -313,3 +313,27 @@ class Listing(ListingBase, table=True):
             self.item.status = ItemStatus.SOLD
         elif previous in (ListingStatus.POSTED, ListingStatus.SOLD):
             self.item.status = ItemStatus.OWNED  # this listing no longer holds the item
+
+
+class Conversation(SQLModel, table=True):
+    """A chat with the AI stylist."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    title: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+    messages: list["ChatMessage"] = Relationship(
+        back_populates="conversation",
+        cascade_delete=True,
+        sa_relationship_kwargs={"order_by": "ChatMessage.id"},
+    )
+
+
+class ChatMessage(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    conversation_id: int = Field(foreign_key="conversation.id", index=True, ondelete="CASCADE")
+    role: str  # "user" or "assistant"
+    content: str
+    created_at: datetime = Field(default_factory=utcnow)
+
+    conversation: Conversation = Relationship(back_populates="messages")

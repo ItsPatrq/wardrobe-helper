@@ -30,3 +30,26 @@ def test_init_db_adds_new_columns_to_old_tables():
     assert {"times_worn", "category", "photo"} <= columns
     with engine.connect() as connection:
         assert connection.execute(text("SELECT times_worn FROM item")).scalar() == 0
+
+
+def test_cli_import_inspirations(tmp_path, capsys, session):
+    from tests.helpers import png_bytes
+    from wardrobe.cli import main
+    from wardrobe.models import Inspiration
+
+    photo = tmp_path / "look.png"
+    photo.write_bytes(png_bytes((100, 200)))
+    main(["import-inspirations", str(photo), "--source", "instagram", "--analyze"])
+    out = capsys.readouterr().out
+    assert "Added look.png as inspiration #1 — 0 pieces" in out
+    session.expire_all()
+    assert session.get(Inspiration, 1).source == "instagram"
+
+
+def test_dashboard_counts(client, session):
+    from wardrobe.models import Category, Item
+
+    session.add(Item(name="Unworn shirt", category=Category.TOP))
+    session.commit()
+    page = client.get("/").text
+    assert "items owned" in page and "Unworn shirt" in page
