@@ -111,7 +111,8 @@ def mark_worn(session: SessionDep, item_id: int):
 @router.post("/{item_id}/delete")
 def delete_item(session: SessionDep, item_id: int):
     item = get_item(session, item_id)
+    photo = item.photo
     session.delete(item)
     session.commit()
-    delete_media(item.photo)
+    delete_media(photo)
     return RedirectResponse("/wardrobe", status_code=303)
