@@ -1,15 +1,6 @@
-import io
-
-from PIL import Image
-
+from tests.helpers import png_bytes
 from wardrobe.models import Item
 from wardrobe.storage import thumb_of
-
-
-def png_bytes(size=(40, 60), color=(200, 200, 200)) -> bytes:
-    buffer = io.BytesIO()
-    Image.new("RGB", size, color).save(buffer, "PNG")
-    return buffer.getvalue()
 
 
 def create(client, **fields):

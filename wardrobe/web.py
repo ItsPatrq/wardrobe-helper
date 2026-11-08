@@ -2,11 +2,14 @@
 
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
+from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
 
+from wardrobe.ai import ai_enabled
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
 from wardrobe.models import Category, Condition, Formality, ItemStatus, Season
@@ -15,6 +18,7 @@ from wardrobe.storage import thumb_of
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 templates.env.globals.update(
     settings=get_settings,
+    ai_enabled=ai_enabled,
     categories=list(Category),
     formalities=list(Formality),
     seasons=list(Season),
@@ -24,3 +28,17 @@ templates.env.globals.update(
 templates.env.filters["thumb"] = thumb_of
 
 SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:
+    obj = session.get(model, object_id)
+    if obj is None:
+        raise HTTPException(status_code=404, detail=f"{model.__name__} not found")
+    return obj
+
+
+def redirect(url: str, error: str | None = None) -> RedirectResponse:
+    """303 redirect after a POST, optionally carrying a short error message to display."""
+    if error:
+        url = f"{url}?{urlencode({'error': error[:300]})}"
+    return RedirectResponse(url, status_code=303)

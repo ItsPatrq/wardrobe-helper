@@ -39,3 +39,8 @@ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid var(--border
 @media (max-width: 640px) { .detail { grid-template-columns: 1fr; } }
 a.card { color: inherit; display: grid; gap: .3rem; }
 a.card:hover { text-decoration: none; border-color: var(--accent); }
+.pieces { display: grid; gap: .75rem; }
+.piece { display: grid; grid-template-columns: 120px 1fr; gap: 1rem; align-items: start; }
+.piece:not(:has(.crop)) { grid-template-columns: 1fr; }
+.crop { width: 120px; aspect-ratio: 1; object-fit: contain; background: var(--border); border-radius: 6px; }
+code { background: var(--border); padding: 0 .3rem; border-radius: 4px; }
