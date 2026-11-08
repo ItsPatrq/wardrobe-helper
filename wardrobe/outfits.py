@@ -164,12 +164,13 @@ def from_inspiration(session: Session, inspiration: Inspiration) -> Outfit:
     """Recreate an inspiration look with the closest owned item for each piece."""
     matches = similar_items(session, inspiration.pieces, limit=1)
     chosen = list({best[0].id: best[0] for best in matches if best}.values())
+    missing = sum(1 for best in matches if not best)
     outfit = Outfit(
         name=f"My take on {inspiration.title or 'an inspiration'}",
         source=OutfitSource.INSPIRATION,
         inspiration_id=inspiration.id,
         items=chosen,
-        notes=f"Missing pieces: {sum(1 for best in matches if not best)}",
+        notes=f"No match yet for {missing} piece(s)." if missing else "",
     )
     session.add(outfit)
     session.commit()

@@ -162,4 +162,14 @@ def test_recreate_inspiration(client, session, wardrobe_items):
     ]
     outfit = session.get(Outfit, int(location.rsplit("/", 1)[1]))
     assert [i.name for i in outfit.items] == ["Grey sweatpants"]
-    assert outfit.inspiration_id == insp.id and "Missing pieces: 1" in outfit.notes
+    assert outfit.inspiration_id == insp.id and "No match yet for 1 piece(s)." in outfit.notes
+
+
+def test_saving_empty_outfit_explains(client):
+    response = client.post("/outfits", data={"name": "x"}, follow_redirects=False)
+    assert "Pick+at+least+one+item" in response.headers["location"]
+    assert "Pick at least one item" in client.get(response.headers["location"]).text
+
+
+def test_ai_suggestions_without_ai_say_so(client):
+    assert "AI is not configured" in client.post("/outfits/suggest/ai", data={"wish": "x"}).text

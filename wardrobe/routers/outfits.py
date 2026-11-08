@@ -15,7 +15,7 @@ from wardrobe.web import SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
 
-ItemIds = Annotated[list[int], Form(alias="item_id")]
+ItemIds = Annotated[list[int], Form(alias="item_id", default_factory=list)]
 
 
 def png(data: bytes) -> Response:
@@ -36,11 +36,16 @@ def list_outfits(request: Request, session: SessionDep):
 
 
 @router.get("/new")
-def new_outfit(request: Request, session: SessionDep, item_id: Annotated[list[int], Query()] = []):  # noqa: B006
+def new_outfit(
+    request: Request,
+    session: SessionDep,
+    item_id: Annotated[list[int], Query()] = [],  # noqa: B006
+    error: str = "",
+):
     return templates.TemplateResponse(
         request,
         "outfits/new.html",
-        {"items": owned_items(session), "selected": set(item_id)},
+        {"items": owned_items(session), "selected": set(item_id), "error": error},
     )
 
 
@@ -53,6 +58,8 @@ def create_outfit(
     notes: Annotated[str, Form()] = "",
     source: Annotated[OutfitSource, Form()] = OutfitSource.MANUAL,
 ):
+    if not item_ids:
+        return redirect("/outfits/new", "Pick at least one item")
     outfit = Outfit(
         name=name, occasion=occasion, notes=notes, source=source,
         items=items_by_ids(session, item_ids),
@@ -88,10 +95,10 @@ def suggestions(
 
 @router.post("/suggest/ai")
 def ai_suggestions(request: Request, session: SessionDep, wish: Annotated[str, Form()] = ""):
-    suggestions, error = [], ""
+    suggestions, error = [], "AI is not configured (set WARDROBE_AI_PROVIDER)."
     try:
         if ai := ai_module.get_ai():
-            suggestions = ai_suggest(session, ai, wish)
+            suggestions, error = ai_suggest(session, ai, wish), ""
     except AIError as exc:
         error = str(exc)
     return templates.TemplateResponse(

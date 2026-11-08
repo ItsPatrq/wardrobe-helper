@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, preview_src %}
+{% from "_macros.html" import photo, preview_src, error_banner %}
 {% block title %}Build an outfit{% endblock %}
 {% block content %}
 <h1>Build an outfit</h1>
+{{ error_banner(error) }}
 <div class="detail">
   <div>
     {% if selected %}<img class="thumb" src="{{ preview_src(items|selectattr('id', 'in', selected)) }}" alt="Preview">
