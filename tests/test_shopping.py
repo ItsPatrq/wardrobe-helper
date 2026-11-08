@@ -8,7 +8,6 @@ from tests.helpers import FakeAI
 from wardrobe import ai, config, pricing
 from wardrobe.models import Category, Inspiration, InspirationPiece, PricePoint, Product
 from wardrobe.pricing import parse_price_page, to_number
-from wardrobe.routers import shopping as shopping_router
 from wardrobe.shopping import ProductCandidate, ProductSearch
 from wardrobe.shops import shop_links, shops_for
 
@@ -41,6 +40,8 @@ def product_page(price, currency="PLN", name="Samba OG", regular=None) -> str:
         ("1 299,00 zł", 1299.0),
         ("1,299.00", 1299.0),
         ("1.299,50", 1299.5),
+        ("1,299", 1299.0),
+        ("49,99", 49.99),
         ("", None),
         (None, None),
     ],
@@ -110,7 +111,6 @@ def shop_server(monkeypatch):
         return httpx.Client(transport=httpx.MockTransport(handler))
 
     monkeypatch.setattr(pricing, "http_client", client)
-    monkeypatch.setattr(shopping_router, "http_client", client)
     return prices
 
 

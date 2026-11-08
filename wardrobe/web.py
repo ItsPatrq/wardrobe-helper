@@ -38,7 +38,12 @@ def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:
 
 
 def redirect(url: str, error: str | None = None) -> RedirectResponse:
-    """303 redirect after a POST, optionally carrying a short error message to display."""
+    """303 redirect after a POST, optionally carrying a short error message to display.
+
+    Only same-site paths are allowed, so form-supplied targets cannot leave the app.
+    """
+    if not url.startswith("/") or url.startswith("//"):
+        url = "/"
     if error:
         url = f"{url}?{urlencode({'error': error[:300]})}"
     return RedirectResponse(url, status_code=303)

@@ -1,24 +1,20 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner %}
+{% from "_macros.html" import money, error_banner, remote_photo, product_price %}
 {% block title %}{{ product.title or 'Product' }}{% endblock %}
 {% block content %}
 {{ error_banner(product.last_error, 'Last check failed: ') }}
 <div class="detail">
-  <div>{% if product.image_url %}<img class="thumb" src="{{ product.image_url }}" alt="" referrerpolicy="no-referrer">{% else %}<div class="thumb"></div>{% endif %}</div>
+  <div>{{ remote_photo(product.image_url) }}</div>
   <div>
     <h1>{{ product.title or product.url }}</h1>
     <p><a href="{{ product.url }}" target="_blank" rel="noopener">Open in {{ product.shop }} ↗</a></p>
-    <p style="font-size: 1.4rem">{{ money(product.price, product.currency) }}
-      {% if product.discount_percent %}<span class="price-drop">−{{ product.discount_percent }}%</span>{% endif %}</p>
+    <p style="font-size: 1.4rem">{{ product_price(product) }}</p>
     <p class="muted">Regular {{ money(product.regular_price, product.currency) }} · Lowest seen {{ money(product.lowest_price, product.currency) }}</p>
     {% set points = product.history %}
-    {% if points|length > 1 %}
-      {% set prices = points|map(attribute='price')|list %}
-      {% set lo, hi = prices|min, prices|max %}
-      {% set span = (hi - lo) or 1 %}
-      <svg viewBox="0 0 300 80" class="sparkline" role="img" aria-label="Price history">
-        <polyline fill="none" stroke="currentColor" stroke-width="2" points="{% for p in prices %}{{ (loop.index0 * 300 / (prices|length - 1))|round(1) }},{{ (75 - (p - lo) * 70 / span)|round(1) }} {% endfor %}"/>
-      </svg>
+    {% if product.sparkline() %}
+    <svg viewBox="0 0 300 80" class="sparkline" role="img" aria-label="Price history">
+      <polyline fill="none" stroke="currentColor" stroke-width="2" points="{{ product.sparkline() }}"/>
+    </svg>
     {% endif %}
     <div class="row">
       <form method="post" action="/shopping/products/{{ product.id }}/refresh"><button>Check price now</button></form>

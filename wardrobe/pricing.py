@@ -6,6 +6,8 @@ tags for search engines; we read those instead of scraping shop-specific markup.
 
 import json
 import re
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -13,15 +15,14 @@ import httpx
 from bs4 import BeautifulSoup
 from sqlmodel import Session, col, select
 
+from wardrobe.config import get_settings
 from wardrobe.models import PricePoint, Product, utcnow
 
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-    ),
-    "Accept-Language": "pl,en;q=0.8",
-}
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+)
+PARALLEL_FETCHES = 8
 
 
 @dataclass
@@ -34,7 +35,7 @@ class PriceInfo:
 
 
 def to_number(value) -> float | None:
-    """Parse prices like 199, "199.99", "1 299,00 zł" or "1,299.00"."""
+    """Parse prices like 199, "199.99", "1 299,00 zł", "1,299.00" or "1.299"."""
     if isinstance(value, int | float):
         return float(value)
     if not isinstance(value, str):
@@ -42,30 +43,28 @@ def to_number(value) -> float | None:
     text = re.sub(r"[^\d,.]", "", value)
     if not text:
         return None
-    if "," in text and "." in text:  # the later separator is the decimal one
-        text = (
-            text.replace(",", "")
-            if text.rfind(".") > text.rfind(",")
-            else text.replace(".", "").replace(",", ".")
-        )
-    elif "," in text:
-        text = text.replace(",", ".")
+    separators = [i for i, ch in enumerate(text) if ch in ",."]
+    if separators:
+        last = separators[-1]
+        # A lone separator followed by exactly three digits groups thousands ("1,299").
+        decimal = not (len(separators) == 1 and len(text) - last - 1 == 3)
+        whole = re.sub(r"[,.]", "", text[:last] if decimal else text)
+        text = f"{whole}.{text[last + 1 :]}" if decimal else whole
     try:
         return float(text)
     except ValueError:
         return None
 
 
-def walk_json_ld(node):
+def walk(node) -> Iterator[dict]:
     """Yield every dict in a JSON-LD document (handles @graph and nested lists)."""
     if isinstance(node, list):
         for child in node:
-            yield from walk_json_ld(child)
+            yield from walk(child)
     elif isinstance(node, dict):
         yield node
         for value in node.values():
-            if isinstance(value, dict | list):
-                yield from walk_json_ld(value)
+            yield from walk(value)
 
 
 def is_type(node: dict, name: str) -> bool:
@@ -73,32 +72,39 @@ def is_type(node: dict, name: str) -> bool:
     return name in kind if isinstance(kind, list) else kind == name
 
 
-def from_json_ld(soup: BeautifulSoup) -> PriceInfo | None:
+def first_url(image) -> str:
+    if isinstance(image, list):
+        image = image[0] if image else ""
+    if isinstance(image, dict):
+        image = image.get("url", "")
+    return image if isinstance(image, str) else ""
+
+
+def offer_price(offer: dict) -> float | None:
+    spec = offer.get("priceSpecification")
+    nested = spec.get("price") if isinstance(spec, dict) else None
+    return to_number(offer.get("price") or offer.get("lowPrice") or nested)
+
+
+def json_ld_documents(soup: BeautifulSoup) -> Iterator:
     for script in soup.find_all("script", type="application/ld+json"):
         try:
-            document = json.loads(script.string or "")
+            yield json.loads(script.string or "")
         except json.JSONDecodeError:
             continue
-        for product in (n for n in walk_json_ld(document) if is_type(n, "Product")):
-            offers = product.get("offers") or {}
-            for offer in walk_json_ld(offers):
-                price = to_number(offer.get("price") or offer.get("lowPrice"))
-                if price is None:
-                    spec = offer.get("priceSpecification") or {}
-                    price = to_number(spec.get("price") if isinstance(spec, dict) else None)
-                if price is None:
-                    continue
-                image = product.get("image")
-                if isinstance(image, list):
-                    image = image[0] if image else ""
-                if isinstance(image, dict):
-                    image = image.get("url", "")
-                return PriceInfo(
-                    price=price,
-                    currency=offer.get("priceCurrency", ""),
-                    title=product.get("name", ""),
-                    image_url=image or "",
-                )
+
+
+def from_json_ld(soup: BeautifulSoup) -> PriceInfo | None:
+    for document in json_ld_documents(soup):
+        for product in (node for node in walk(document) if is_type(node, "Product")):
+            for offer in walk(product.get("offers") or []):
+                if (price := offer_price(offer)) is not None:
+                    return PriceInfo(
+                        price=price,
+                        currency=offer.get("priceCurrency", ""),
+                        title=product.get("name", ""),
+                        image_url=first_url(product.get("image")),
+                    )
     return None
 
 
@@ -136,17 +142,17 @@ def fetch_price(url: str, client: httpx.Client) -> PriceInfo:
 
 
 def shop_name(url: str) -> str:
-    host = urlparse(url).hostname or ""
-    return host.removeprefix("www.")
+    return (urlparse(url).hostname or "").removeprefix("www.")
 
 
 def record_price(session: Session, product: Product, info: PriceInfo) -> None:
-    product.title = product.title or info.title.strip()
+    product.title = product.title or (info.title or "").strip()
     product.image_url = product.image_url or info.image_url
     product.currency = info.currency or product.currency
     product.price = info.price
     product.regular_price = info.regular_price
     product.lowest_price = min(info.price, product.lowest_price or info.price)
+    product.highest_price = max(info.price, product.highest_price or info.price)
     product.last_checked = utcnow()
     product.last_error = ""
     session.add(
@@ -160,28 +166,45 @@ def record_price(session: Session, product: Product, info: PriceInfo) -> None:
     session.add(product)
 
 
-def refresh_product(session: Session, product: Product, client: httpx.Client) -> bool:
-    """Fetch the current price. Returns True when the price dropped since last check."""
-    previous = product.price
-    try:
-        info = fetch_price(product.url, client)
-    except (httpx.HTTPError, ValueError) as exc:
-        product.last_error = str(exc)[:300]
-        product.last_checked = utcnow()
-        session.add(product)
-        return False
-    record_price(session, product, info)
-    return previous is not None and info.price < previous
-
-
 def http_client() -> httpx.Client:
-    return httpx.Client(headers=HEADERS, timeout=20, follow_redirects=True)
+    s = get_settings()
+    language = f"{s.language}-{s.country.upper()},{s.language};q=0.9,en;q=0.5"
+    return httpx.Client(
+        headers={"User-Agent": USER_AGENT, "Accept-Language": language},
+        timeout=20,
+        follow_redirects=True,
+    )
+
+
+def refresh(session: Session, products: Iterable[Product]) -> list[Product]:
+    """Fetch current prices (in parallel) and record them; return products that got cheaper.
+
+    Failures are stored on the product (``last_error``) rather than raised.
+    """
+    products = list(products)
+
+    def fetch(product: Product) -> PriceInfo | Exception:
+        try:
+            return fetch_price(product.url, client)
+        except (httpx.HTTPError, ValueError) as exc:
+            return exc
+
+    with http_client() as client, ThreadPoolExecutor(PARALLEL_FETCHES) as pool:
+        results = list(pool.map(fetch, products))
+
+    dropped = []
+    for product, result in zip(products, results, strict=True):
+        if isinstance(result, Exception):
+            product.last_error = str(result)[:300]
+            product.last_checked = utcnow()
+            session.add(product)
+            continue
+        if product.price is not None and result.price < product.price:
+            dropped.append(product)
+        record_price(session, product, result)
+    session.commit()
+    return dropped
 
 
 def refresh_all(session: Session) -> list[Product]:
-    """Refresh every tracked product; return the ones whose price dropped."""
-    products = session.exec(select(Product).where(col(Product.tracked))).all()
-    with http_client() as client:
-        dropped = [p for p in products if refresh_product(session, p, client)]
-    session.commit()
-    return dropped
+    return refresh(session, session.exec(select(Product).where(col(Product.tracked))).all())

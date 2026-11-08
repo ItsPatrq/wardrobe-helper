@@ -167,6 +167,7 @@ class Product(SQLModel, table=True):
     price: float | None = None
     regular_price: float | None = None  # pre-sale price, when the shop shows one
     lowest_price: float | None = None  # lowest price ever seen
+    highest_price: float | None = None  # highest price ever seen
     tracked: bool = True
     piece_id: int | None = Field(
         default=None, foreign_key="inspirationpiece.id", index=True, ondelete="SET NULL"
@@ -184,10 +185,23 @@ class Product(SQLModel, table=True):
     @property
     def discount_percent(self) -> int:
         """Discount against the shop's regular price, or against the highest price seen."""
-        reference = self.regular_price or max((p.price for p in self.history), default=self.price)
+        reference = self.regular_price or self.highest_price
         if not self.price or not reference or self.price >= reference:
             return 0
         return round(100 * (1 - self.price / reference))
+
+    def sparkline(self, width: int = 300, height: int = 80) -> str:
+        """SVG polyline points for the price history ("" with fewer than two points)."""
+        prices = [point.price for point in self.history]
+        if len(prices) < 2:
+            return ""
+        low, span = min(prices), (max(prices) - min(prices)) or 1
+        step = width / (len(prices) - 1)
+        usable = height - 10
+        return " ".join(
+            f"{i * step:.1f},{height - 5 - (price - low) * usable / span:.1f}"
+            for i, price in enumerate(prices)
+        )
 
 
 class PricePoint(SQLModel, table=True):

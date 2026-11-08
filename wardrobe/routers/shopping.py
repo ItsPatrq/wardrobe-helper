@@ -4,13 +4,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe.ai import AIError
 from wardrobe.models import InspirationPiece, Product
-from wardrobe.pricing import http_client, refresh_all, refresh_product, shop_name
+from wardrobe.pricing import refresh, refresh_all, shop_name
 from wardrobe.shopping import find_products
 from wardrobe.shops import shop_links
 from wardrobe.web import SessionDep, get_or_404, redirect, templates
@@ -21,9 +20,7 @@ router = APIRouter(prefix="/shopping", tags=["shopping"])
 @router.get("")
 def overview(request: Request, session: SessionDep, error: str = ""):
     products = session.exec(
-        select(Product)
-        .options(selectinload(Product.history))
-        .order_by(col(Product.tracked).desc(), col(Product.created_at).desc())
+        select(Product).order_by(col(Product.tracked).desc(), col(Product.created_at).desc())
     ).all()
     deals = [p for p in products if p.tracked and p.discount_percent]
     return templates.TemplateResponse(
@@ -75,8 +72,6 @@ def add_product(
     back: Annotated[str, Form()] = "/shopping",
 ):
     url = url.strip()
-    if not back.startswith("/") or back.startswith("//"):
-        back = "/shopping"
     product = Product(url=url, shop=shop_name(url), piece_id=piece_id)
     session.add(product)
     try:
@@ -84,9 +79,7 @@ def add_product(
     except IntegrityError:
         session.rollback()
         return redirect(back, "That product is already tracked")
-    with http_client() as client:
-        refresh_product(session, product, client)
-    session.commit()
+    refresh(session, [product])
     return redirect(back, product.last_error and f"Could not read the price: {product.last_error}")
 
 
@@ -99,9 +92,7 @@ def show_product(request: Request, session: SessionDep, product_id: int):
 @router.post("/products/{product_id}/refresh")
 def refresh_one(session: SessionDep, product_id: int):
     product = get_or_404(session, Product, product_id)
-    with http_client() as client:
-        refresh_product(session, product, client)
-    session.commit()
+    refresh(session, [product])
     return redirect(f"/shopping/products/{product_id}", product.last_error or None)
 
 

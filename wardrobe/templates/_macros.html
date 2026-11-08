@@ -14,3 +14,18 @@
 {% macro error_banner(error, prefix='') %}
 {% if error %}<p class="card error">{{ prefix }}{{ error }}</p>{% endif %}
 {% endmacro %}
+
+{% macro remote_photo(url) %}
+{% if url %}<img class="thumb" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<div class="thumb"></div>{% endif %}
+{% endmacro %}
+
+{% macro product_price(p) %}{{ money(p.price, p.currency) }}{% if p.discount_percent %} <span class="price-drop">−{{ p.discount_percent }}%</span>{% endif %}{% endmacro %}
+
+{% macro product_card(p) %}
+<a class="card" href="/shopping/products/{{ p.id }}">
+  {{ remote_photo(p.image_url) }}
+  <strong>{{ p.title or p.url }}</strong>
+  <div>{{ product_price(p) }}</div>
+  <div class="muted">{{ p.shop }}</div>
+</a>
+{% endmacro %}

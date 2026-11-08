@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner %}
+{% from "_macros.html" import money, error_banner, product_card, product_price %}
 {% block title %}Shop: {{ piece.name }}{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
@@ -31,12 +31,7 @@
 </form>
 <div class="grid" style="margin-top: 1rem">
   {% for p in products %}
-  <a class="card" href="/shopping/products/{{ p.id }}">
-    {% if p.image_url %}<img class="thumb" src="{{ p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}
-    <strong>{{ p.title or p.url }}</strong>
-    <div>{{ money(p.price, p.currency) }}{% if p.discount_percent %} <span class="price-drop">−{{ p.discount_percent }}%</span>{% endif %}</div>
-    <div class="muted">{{ p.shop }}</div>
-  </a>
+  {{ product_card(p) }}
   {% else %}
   <p class="muted">No products yet.</p>
   {% endfor %}

@@ -1,7 +1,7 @@
 """Finding concrete products for an inspiration piece."""
 
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from wardrobe.ai import AI, web_search_tool
 from wardrobe.config import get_settings
@@ -45,7 +45,8 @@ def find_products(session: Session, piece: InspirationPiece, ai: AI) -> list[Pro
         search_prompt(piece),
         tools=[web_search_tool(get_settings().country)],
     )
-    known = set(session.exec(select(Product.url)).all())
+    urls = [candidate.url for candidate in result.products]
+    known = set(session.exec(select(Product.url).where(col(Product.url).in_(urls))).all())
     added = []
     for candidate in result.products:
         if not candidate.url.startswith("http") or candidate.url in known:

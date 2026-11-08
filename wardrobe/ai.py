@@ -104,11 +104,11 @@ def get_ai() -> AI | None:
     return AI(_client(settings.anthropic_api_key or None), settings.ai_model)
 
 
-def web_search_tool(country: str, max_uses: int = 5) -> dict:
+def web_search_tool(country: str) -> dict:
     """Anthropic's server-side web search, localised to the owner's country."""
     return {
         "type": "web_search_20260209",
         "name": "web_search",
-        "max_uses": max_uses,
+        "max_uses": 5,
         "user_location": {"type": "approximate", "country": country.upper()},
     }

@@ -30,13 +30,11 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def refresh_prices() -> None:
-    from sqlmodel import Session
-
-    from wardrobe.db import get_engine, init_db
+    from wardrobe.db import get_session, init_db
     from wardrobe.pricing import refresh_all
 
     init_db()
-    with Session(get_engine()) as session:
+    for session in get_session():
         for product in refresh_all(session):
             print(
                 f"Price drop: {product.title} — {product.price} {product.currency} ({product.url})"
