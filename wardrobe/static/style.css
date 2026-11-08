@@ -46,3 +46,9 @@ a.card:hover { text-decoration: none; border-color: var(--accent); }
 code { background: var(--border); padding: 0 .3rem; border-radius: 4px; }
 .error { border-color: var(--bad); color: var(--bad); }
 .sparkline { width: 100%; max-width: 360px; height: 80px; color: var(--accent); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .5rem; }
+.pick { display: grid; gap: .2rem; font-size: .8rem; cursor: pointer; }
+.pick input { justify-self: start; }
+.pick:has(input:checked) .thumb { outline: 3px solid var(--accent); }
+.notes { margin: .3rem 0; padding-left: 1.1rem; font-size: .85rem; }

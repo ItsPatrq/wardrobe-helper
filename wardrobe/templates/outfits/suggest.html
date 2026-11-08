@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import select, suggestion_card, error_banner %}
+{% block title %}Outfit suggestions{% endblock %}
+{% block content %}
+<h1>Outfit suggestions</h1>
+{{ error_banner(error, 'AI suggestions failed: ') }}
+<div class="grid2">
+  <form class="card stack" method="get" action="/outfits/suggest">
+    <strong>From style rules</strong>
+    <label>Formality {{ select('formality', formalities, formality or '', blank='Any') }}</label>
+    <label>Season {{ select('season', seasons, season or '', blank='Any') }}</label>
+    <div><button>Suggest</button></div>
+  </form>
+  {% if ai_enabled() %}
+  <form class="card stack" method="post" action="/outfits/suggest/ai">
+    <strong>Ask the AI stylist</strong>
+    <label>What for? <input name="wish" value="{{ wish or '' }}" placeholder="date night in a warm bar, office Friday…"></label>
+    <div><button>Ask</button> <span class="muted">uses your wardrobe and inspirations</span></div>
+  </form>
+  {% endif %}
+</div>
+
+<h2>{{ 'AI ideas' if mode == 'ai' else 'Rule-based combinations' }}</h2>
+<div class="grid">
+  {% for s in suggestions %}
+  {{ suggestion_card(s, mode) }}
+  {% else %}
+  <p class="muted">{% if mode == 'ai' %}No AI ideas this time.{% else %}No combinations found. You need at least one top, bottom and pair of shoes matching the filters.{% endif %}</p>
+  {% endfor %}
+</div>
+{% endblock %}

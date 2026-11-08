@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo, preview_src, error_banner %}
+{% block title %}Build an outfit{% endblock %}
+{% block content %}
+<h1>Build an outfit</h1>
+{{ error_banner(error) }}
+<div class="detail">
+  <div>
+    {% if selected %}<img class="thumb" src="{{ preview_src(items|selectattr('id', 'in', selected)) }}" alt="Preview">
+    {% else %}<div class="thumb"></div><p class="muted">Pick items and press Preview.</p>{% endif %}
+  </div>
+  <form method="post" action="/outfits">
+    {% for category, group in items|groupby('category') %}
+    <h3>{{ category.value }}</h3>
+    <div class="picker">
+      {% for item in group %}
+      <label class="pick">
+        <input type="checkbox" name="item_id" value="{{ item.id }}" {% if item.id in selected %}checked{% endif %}>
+        {{ photo(item.photo, item.name, small=true) }}
+        <span>{{ item.name }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p>Your wardrobe is empty. <a href="/wardrobe/new">Add items first.</a></p>
+    {% endfor %}
+    <div class="row" style="margin-top: 1rem">
+      <button class="secondary" formmethod="get" formaction="/outfits/new">Preview</button>
+      <input name="name" placeholder="Name (optional)">
+      <input name="occasion" placeholder="Occasion">
+      <button>Save outfit</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

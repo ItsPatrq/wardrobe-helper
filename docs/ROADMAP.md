@@ -8,7 +8,7 @@ goes through `/simplify` and `/code-review`, and is merged into `main`.
 - [x] 3. AI provider layer + inspirations — upload looks, detect & tag each piece
 - [x] 4. Shopping search — country-aware shop links, product candidates per piece
 - [x] 5. Price tracking — price history, discount/sale detection, refresh command
-- [ ] 6. Outfit builder — compose outfits, collage preview, rule + AI suggestions
+- [x] 6. Outfit builder — compose outfits, collage preview, rule + AI suggestions
 - [ ] 7. Lookbook — photos of me wearing outfits, linked to items
 - [ ] 8. Valuation & selling — resale estimate, marketplace listing drafts
 - [ ] 9. AI stylist chat — conversational advice grounded in the whole database

@@ -107,6 +107,10 @@ class Item(ItemBase, table=True):
     def tag_list(self) -> list[str]:
         return split_csv(self.tags)
 
+    def wear(self) -> None:
+        self.times_worn += 1
+        self.last_worn = date.today()
+
 
 class Inspiration(SQLModel, table=True):
     """A photo of a look the owner would like to recreate."""
@@ -213,3 +217,38 @@ class PricePoint(SQLModel, table=True):
     checked_at: datetime = Field(default_factory=utcnow)
 
     product: Product = Relationship(back_populates="history")
+
+
+class OutfitItem(SQLModel, table=True):
+    outfit_id: int = Field(foreign_key="outfit.id", primary_key=True, ondelete="CASCADE")
+    item_id: int = Field(foreign_key="item.id", primary_key=True, ondelete="CASCADE")
+
+
+class OutfitSource(StrEnum):
+    MANUAL = "manual"
+    RULES = "rules"
+    AI = "ai"
+    INSPIRATION = "inspiration"
+
+
+class Outfit(SQLModel, table=True):
+    """A combination of owned items worn together."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = ""
+    occasion: str = ""
+    notes: str = ""  # e.g. why it works
+    rating: int | None = None  # 1-5, the owner's verdict
+    source: OutfitSource = OutfitSource.MANUAL
+    inspiration_id: int | None = Field(
+        default=None, foreign_key="inspiration.id", ondelete="SET NULL"
+    )
+    times_worn: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+
+    items: list[Item] = Relationship(link_model=OutfitItem)
+
+    def wear(self) -> None:
+        self.times_worn += 1
+        for item in self.items:
+            item.wear()
