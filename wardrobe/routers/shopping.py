@@ -7,7 +7,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
-from wardrobe.ai import AIError
 from wardrobe.models import InspirationPiece, Product
 from wardrobe.pricing import refresh, refresh_all, shop_name
 from wardrobe.shopping import find_products
@@ -55,12 +54,7 @@ def piece_shopping(request: Request, session: SessionDep, piece_id: int, error: 
 @router.post("/pieces/{piece_id}/find")
 def find_for_piece(session: SessionDep, piece_id: int):
     piece = get_or_404(session, InspirationPiece, piece_id)
-    error = None
-    if ai := ai_module.get_ai():
-        try:
-            find_products(session, piece, ai)
-        except AIError as exc:
-            error = str(exc)
+    _, error = ai_module.run_ai(lambda ai: find_products(session, piece, ai))
     return redirect(f"/shopping/pieces/{piece_id}", error)
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Form, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session
@@ -12,7 +12,7 @@ from sqlmodel import Session
 from wardrobe.ai import ai_enabled
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
-from wardrobe.models import Category, Condition, Formality, ItemStatus, Season
+from wardrobe.models import Category, Condition, Formality, ItemStatus, ListingStatus, Season
 from wardrobe.storage import thumb_of
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
@@ -24,10 +24,13 @@ templates.env.globals.update(
     seasons=list(Season),
     conditions=list(Condition),
     statuses=list(ItemStatus),
+    listing_statuses=list(ListingStatus),
 )
 templates.env.filters["thumb"] = thumb_of
 
 SessionDep = Annotated[Session, Depends(get_session)]
+# Checkbox lists of owned items ("item_id" repeated); empty when nothing is ticked.
+ItemIds = Annotated[list[int], Form(alias="item_id", default_factory=list)]
 
 
 def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:

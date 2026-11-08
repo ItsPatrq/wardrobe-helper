@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, preview_src, error_banner %}
+{% from "_macros.html" import preview_src, error_banner, item_picker %}
 {% block title %}Build an outfit{% endblock %}
 {% block content %}
 <h1>Build an outfit</h1>
@@ -12,15 +12,7 @@
   <form method="post" action="/outfits">
     {% for category, group in items|groupby('category') %}
     <h3>{{ category.value }}</h3>
-    <div class="picker">
-      {% for item in group %}
-      <label class="pick">
-        <input type="checkbox" name="item_id" value="{{ item.id }}" {% if item.id in selected %}checked{% endif %}>
-        {{ photo(item.photo, item.name, small=true) }}
-        <span>{{ item.name }}</span>
-      </label>
-      {% endfor %}
-    </div>
+    {{ item_picker(group, selected) }}
     {% else %}
     <p>Your wardrobe is empty. <a href="/wardrobe/new">Add items first.</a></p>
     {% endfor %}

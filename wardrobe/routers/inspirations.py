@@ -7,7 +7,6 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
-from wardrobe.ai import AIError
 from wardrobe.inspirations import analyze
 from wardrobe.matching import similar_items
 from wardrobe.models import Inspiration, InspirationPiece, PieceBase
@@ -19,14 +18,8 @@ router = APIRouter(prefix="/inspirations", tags=["inspirations"])
 
 def run_analysis(session: SessionDep, inspiration: Inspiration) -> str | None:
     """Analyse with AI when enabled; return an error message to show, if any."""
-    ai = ai_module.get_ai()
-    if ai is None:
-        return None
-    try:
-        analyze(session, inspiration, ai)
-    except AIError as exc:
-        return str(exc)
-    return None
+    _, error = ai_module.run_ai(lambda ai: analyze(session, inspiration, ai))
+    return None if error == ai_module.NOT_CONFIGURED else error or None
 
 
 def detail_url(inspiration_id: int, error: str | None = None):

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import photo, error_banner, select %}
+{% set is_new = listing.id is none %}
+{% block title %}{{ 'New listing' if is_new else listing.title }}{% endblock %}
+{% block content %}
+{{ error_banner(error, 'AI draft failed, showing a plain draft: ') }}
+<div class="detail">
+  <div>
+    {{ photo(item.photo, item.name) }}
+    {% if item.photo %}<p><a href="/media/{{ item.photo }}" download>Download photo for the listing</a></p>{% endif %}
+  </div>
+  <div>
+    <h1>{{ 'Sell ' ~ item.name if is_new else listing.title }}</h1>
+    {% if is_new %}
+    <form class="row" method="get" action="/selling/items/{{ item.id }}/listing">
+      {% if marketplaces %}
+      <label>Marketplace
+        <select name="platform" onchange="this.form.submit()">
+          {% for m in marketplaces %}<option {% if m.name == listing.platform %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      {% if ai_enabled() %}<button class="secondary" formmethod="post" formaction="/selling/items/{{ item.id }}/listing/draft">Write it with AI</button>{% endif %}
+    </form>
+    {% endif %}
+    <form class="stack" method="post" action="{{ '/selling/items/%d/listing' % item.id if is_new else '/selling/listings/%d' % listing.id }}">
+      <input type="hidden" name="platform" value="{{ listing.platform }}">
+      <label>Title <input name="title" value="{{ listing.title }}" maxlength="80"></label>
+      <label>Description <textarea name="description" rows="8">{{ listing.description }}</textarea></label>
+      <label>Price ({{ settings().currency }}) <input name="price" type="number" step="1" min="0" value="{{ '%.0f'|format(listing.price) if listing.price is not none else '' }}"></label>
+      {% if not is_new %}
+      <label>Offer URL <input name="url" type="url" value="{{ listing.url }}" placeholder="Paste the link once it is live"></label>
+      <label>Status {{ select('status', listing_statuses, listing.status) }}</label>
+      {% endif %}
+      <div class="row"><button>{{ 'Save draft' if is_new else 'Save' }}</button></div>
+    </form>
+    {% if not is_new %}
+    <div class="card" style="margin-top: 1rem">
+      <strong>Post it</strong>
+      <ol>
+        <li>Copy the title and description above.</li>
+        <li>{% if sell_url %}<a href="{{ sell_url }}" target="_blank" rel="noopener">Open {{ listing.platform }}'s new listing form ↗</a>{% else %}Open {{ listing.platform or 'the marketplace' }}'s new listing form{% endif %} and add the downloaded photo.</li>
+        <li>Paste the offer link here and set the status to <em>posted</em>. When it sells, set <em>sold</em>.</li>
+      </ol>
+      <p class="muted">Marketplaces like Vinted and OLX have no public posting API, so the final click is yours.</p>
+    </div>
+    <form method="post" action="/selling/listings/{{ listing.id }}/delete"><button class="secondary">Delete listing</button></form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

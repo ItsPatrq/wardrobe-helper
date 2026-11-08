@@ -101,6 +101,9 @@ class Item(ItemBase, table=True):
     photo: str | None = None  # path relative to the media directory
     times_worn: int = 0
     last_worn: date | None = None
+    estimated_value: float | None = None  # current resale value estimate
+    valuation_note: str = ""
+    valued_at: datetime | None = None
     created_at: datetime = Field(default_factory=utcnow)
 
     @property
@@ -252,3 +255,61 @@ class Outfit(SQLModel, table=True):
         self.times_worn += 1
         for item in self.items:
             item.wear()
+
+
+class LookPhotoItem(SQLModel, table=True):
+    look_id: int = Field(foreign_key="lookphoto.id", primary_key=True, ondelete="CASCADE")
+    item_id: int = Field(foreign_key="item.id", primary_key=True, ondelete="CASCADE")
+
+
+class LookPhoto(SQLModel, table=True):
+    """A photo of the owner wearing an outfit."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    photo: str
+    taken_on: date = Field(default_factory=date.today)
+    outfit_id: int | None = Field(default=None, foreign_key="outfit.id", ondelete="SET NULL")
+    notes: str = ""
+    rating: int | None = None
+    ai_feedback: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+    items: list[Item] = Relationship(link_model=LookPhotoItem)
+    outfit: Outfit | None = Relationship()
+
+
+class ListingStatus(StrEnum):
+    DRAFT = "draft"
+    POSTED = "posted"
+    SOLD = "sold"
+    WITHDRAWN = "withdrawn"
+
+
+class ListingBase(FormModel):
+    platform: str = ""  # marketplace name, e.g. "Vinted"
+    title: str = ""
+    description: str = ""
+    price: float | None = Field(default=None, ge=0)
+    url: str = ""  # the live offer, once posted
+
+
+class Listing(ListingBase, table=True):
+    """An offer to sell an owned item on a marketplace."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    item_id: int = Field(foreign_key="item.id", index=True, ondelete="CASCADE")
+    status: ListingStatus = ListingStatus.DRAFT
+    currency: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+    item: Item = Relationship()
+
+    def set_status(self, status: ListingStatus) -> None:
+        """Change the listing status and keep the item's status in step with it."""
+        previous, self.status = self.status, status
+        if status == ListingStatus.POSTED:
+            self.item.status = ItemStatus.LISTED
+        elif status == ListingStatus.SOLD:
+            self.item.status = ItemStatus.SOLD
+        elif previous in (ListingStatus.POSTED, ListingStatus.SOLD):
+            self.item.status = ItemStatus.OWNED  # this listing no longer holds the item

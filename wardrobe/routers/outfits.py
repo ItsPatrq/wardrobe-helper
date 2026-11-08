@@ -7,24 +7,16 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
-from wardrobe.ai import AIError
-from wardrobe.catalogue import owned_items
-from wardrobe.models import Formality, Inspiration, Item, Outfit, OutfitSource, Season
+from wardrobe.catalogue import items_by_ids, owned_items
+from wardrobe.models import Formality, Inspiration, Outfit, OutfitSource, Season
 from wardrobe.outfits import ai_suggest, assess, from_inspiration, preview_png, suggest
-from wardrobe.web import SessionDep, get_or_404, redirect, templates
+from wardrobe.web import ItemIds, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
-
-ItemIds = Annotated[list[int], Form(alias="item_id", default_factory=list)]
 
 
 def png(data: bytes) -> Response:
     return Response(data, media_type="image/png", headers={"Cache-Control": "no-cache"})
-
-
-def items_by_ids(session: SessionDep, ids: list[int]) -> list[Item]:
-    found = {i.id: i for i in session.exec(select(Item).where(col(Item.id).in_(ids))).all()}
-    return [found[i] for i in dict.fromkeys(ids) if i in found]
 
 
 @router.get("")
@@ -95,16 +87,11 @@ def suggestions(
 
 @router.post("/suggest/ai")
 def ai_suggestions(request: Request, session: SessionDep, wish: Annotated[str, Form()] = ""):
-    suggestions, error = [], "AI is not configured (set WARDROBE_AI_PROVIDER)."
-    try:
-        if ai := ai_module.get_ai():
-            suggestions, error = ai_suggest(session, ai, wish), ""
-    except AIError as exc:
-        error = str(exc)
+    suggestions, error = ai_module.run_ai(lambda ai: ai_suggest(session, ai, wish))
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
-        {"mode": "ai", "suggestions": suggestions, "wish": wish, "error": error},
+        {"mode": "ai", "suggestions": suggestions or [], "wish": wish, "error": error},
     )
 
 
