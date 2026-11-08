@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Local, personal configuration and data (never committed)
+.env
+.env.local
+data/
+*.sqlite3
+*.db
+
+# Worktrees
+.worktrees/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
