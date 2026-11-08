@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, verdict_notes %}
+{% from "_macros.html" import photo, verdict_notes, item_query %}
 {% block title %}{{ outfit.name or 'Outfit' }}{% endblock %}
 {% block content %}
 <div class="detail">
@@ -16,7 +16,7 @@
     </form>
     <div class="row" style="margin-top: .5rem">
       <form method="post" action="/outfits/{{ outfit.id }}/worn"><button>Wearing it today</button></form>
-      <a class="button secondary" href="/outfits/new?{% for i in outfit.items %}item_id={{ i.id }}&{% endfor %}">Copy &amp; edit</a>
+      <a class="button secondary" href="/outfits/new?{{ item_query(outfit.items) }}">Copy &amp; edit</a>
       <form method="post" action="/outfits/{{ outfit.id }}/delete"><button class="secondary">Delete</button></form>
     </div>
     <h3>Items</h3>

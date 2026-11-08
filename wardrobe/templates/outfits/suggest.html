@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import select, preview_src, save_outfit_form, verdict_notes, error_banner %}
+{% from "_macros.html" import select, suggestion_card, error_banner %}
 {% block title %}Outfit suggestions{% endblock %}
 {% block content %}
 <h1>Outfit suggestions</h1>
@@ -7,8 +7,8 @@
 <div class="grid2">
   <form class="card stack" method="get" action="/outfits/suggest">
     <strong>From style rules</strong>
-    <label>Formality {{ select('formality', formalities, formality, blank='Any') }}</label>
-    <label>Season {{ select('season', seasons, season, blank='Any') }}</label>
+    <label>Formality {{ select('formality', formalities, formality or '', blank='Any') }}</label>
+    <label>Season {{ select('season', seasons, season or '', blank='Any') }}</label>
     <div><button>Suggest</button></div>
   </form>
   {% if ai_enabled() %}
@@ -20,36 +20,12 @@
   {% endif %}
 </div>
 
-{% if ideas %}
-<h2>AI ideas</h2>
+<h2>{{ 'AI ideas' if mode == 'ai' else 'Rule-based combinations' }}</h2>
 <div class="grid">
-  {% for items, name, why, verdict in ideas %}
-  <div class="card">
-    <img class="thumb" src="{{ preview_src(items) }}" alt="">
-    <strong>{{ name }}</strong>
-    <p>{{ why }}</p>
-    {{ verdict_notes(verdict) }}
-    {{ save_outfit_form(items, name, why, 'ai') }}
-  </div>
+  {% for s in suggestions %}
+  {{ suggestion_card(s, mode) }}
+  {% else %}
+  <p class="muted">{% if mode == 'ai' %}No AI ideas this time.{% else %}No combinations found. You need at least one top, bottom and pair of shoes matching the filters.{% endif %}</p>
   {% endfor %}
 </div>
-{% elif ideas is not none %}
-<p class="muted">No AI ideas this time.</p>
-{% endif %}
-
-{% if combos %}
-<h2>Rule-based combinations</h2>
-<div class="grid">
-  {% for items, verdict in combos %}
-  <div class="card">
-    <img class="thumb" src="{{ preview_src(items) }}" alt="">
-    <div class="muted">{{ items|map(attribute='name')|join(' + ') }}</div>
-    {{ verdict_notes(verdict) }}
-    {{ save_outfit_form(items, notes=verdict.notes|join(' ')) }}
-  </div>
-  {% endfor %}
-</div>
-{% elif ideas is none %}
-<p class="muted">No combinations found. You need at least one top, bottom and pair of shoes matching the filters.</p>
-{% endif %}
 {% endblock %}

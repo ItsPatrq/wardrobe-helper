@@ -247,3 +247,8 @@ class Outfit(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
     items: list[Item] = Relationship(link_model=OutfitItem)
+
+    def wear(self) -> None:
+        self.times_worn += 1
+        for item in self.items:
+            item.wear()

@@ -63,11 +63,11 @@ def test_assess_explains_colour_and_completeness(wardrobe_items):
 
 def test_suggest_combines_slots_and_adds_coat_in_winter(wardrobe_items):
     combos = suggest(list(wardrobe_items.values()))
-    assert combos and all(len(items) == 3 for items, _ in combos)
-    assert len({items[0].id for items, _ in combos[:2]}) == 2  # varied tops
+    assert combos and all(len(s.items) == 3 for s in combos)
+    assert len({s.items[0].id for s in combos}) == len(combos)  # one per top
 
     winter = suggest(list(wardrobe_items.values()), season=Season.AUTUMN_WINTER)
-    assert all(items[-1].name == "Wool coat" for items, _ in winter)
+    assert all(s.items[-1].name == "Wool coat" for s in winter)
     assert suggest([wardrobe_items["White tee"]]) == []
 
 
@@ -146,7 +146,7 @@ def test_ai_suggestions_only_use_owned_items(client, wardrobe_items, monkeypatch
     page = client.post("/outfits/suggest/ai", data={"wish": "office"}).text
     assert "Smart casual" in page and "Crisp and simple." in page and "Ghost" not in page
     assert f"#{w['White tee'].id} White tee" in fake.calls[0]["instructions"]
-    assert "Request: office" in fake.calls[0]["instructions"]
+    assert "<request>office</request>" in fake.calls[0]["instructions"]
 
 
 def test_recreate_inspiration(client, session, wardrobe_items):

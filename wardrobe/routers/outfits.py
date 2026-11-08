@@ -8,8 +8,9 @@ from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe.ai import AIError
+from wardrobe.catalogue import owned_items
 from wardrobe.models import Formality, Inspiration, Item, Outfit, OutfitSource, Season
-from wardrobe.outfits import ai_suggest, assess, from_inspiration, owned_items, preview_png, suggest
+from wardrobe.outfits import ai_suggest, assess, from_inspiration, preview_png, suggest
 from wardrobe.web import SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
@@ -73,30 +74,30 @@ def suggestions(
     formality: Annotated[Formality | Literal[""], Query()] = "",
     season: Annotated[Season | Literal[""], Query()] = "",
 ):
-    combos = suggest(owned_items(session), formality or None, season or None)
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
-        {"combos": combos, "formality": formality, "season": season, "ideas": None},
+        {
+            "mode": "rules",
+            "suggestions": suggest(owned_items(session), formality or None, season or None),
+            "formality": formality,
+            "season": season,
+        },
     )
 
 
 @router.post("/suggest/ai")
 def ai_suggestions(request: Request, session: SessionDep, wish: Annotated[str, Form()] = ""):
-    ai = ai_module.get_ai()
-    ideas, error = [], ""
-    if ai is not None:
-        try:
-            ideas = [
-                (items, name, why, assess(items))
-                for items, name, why in ai_suggest(session, ai, wish)
-            ]
-        except AIError as exc:
-            error = str(exc)
+    suggestions, error = [], ""
+    try:
+        if ai := ai_module.get_ai():
+            suggestions = ai_suggest(session, ai, wish)
+    except AIError as exc:
+        error = str(exc)
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
-        {"combos": [], "formality": "", "season": "", "ideas": ideas, "wish": wish, "error": error},
+        {"mode": "ai", "suggestions": suggestions, "wish": wish, "error": error},
     )
 
 
@@ -129,9 +130,7 @@ def rate_outfit(session: SessionDep, outfit_id: int, rating: Annotated[int, Form
 @router.post("/{outfit_id}/worn")
 def wear_outfit(session: SessionDep, outfit_id: int):
     outfit = get_or_404(session, Outfit, outfit_id)
-    outfit.times_worn += 1
-    for item in outfit.items:
-        item.wear()
+    outfit.wear()
     session.commit()
     return redirect(f"/outfits/{outfit_id}")
 
