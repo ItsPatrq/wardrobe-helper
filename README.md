@@ -78,4 +78,5 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the task list.
+Full feature reference: [docs/FEATURES.md](docs/FEATURES.md). Pending work and ideas, with
+ready-to-post GitHub tickets: [docs/ROADMAP.md](docs/ROADMAP.md).
