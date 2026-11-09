@@ -86,8 +86,11 @@ uv run python scripts/create_issues.py --dry-run   # preview
 uv run python scripts/create_issues.py             # create labels and issues
 ```
 
-The script creates any missing labels, skips tickets whose title already exists as an
+The script creates or updates the labels, skips tickets whose title already exists as an
 issue, and accepts `--repo owner/name` to target a specific repository.
+
+Once posted, GitHub issues are the source of truth: close issues there and treat
+`docs/issues/` as the original specs.
 
 Label scheme: `roadmap:` (pending or idea), `type:` (feature, enhancement, bug,
 tech-debt, task, infra), `area:` (part of the app), `priority:` (high, medium, low).

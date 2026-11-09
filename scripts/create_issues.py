@@ -28,15 +28,20 @@ class Ticket:
 
 def parse_ticket(path: Path) -> Ticket:
     """Read a ticket file: a ``---`` header with ``title`` and ``labels``, then the body."""
-    _, header, body = path.read_text().split("---\n", 2)
-    fields = dict(line.split(": ", 1) for line in header.strip().splitlines())
+    try:
+        _, header, body = path.read_text().split("---\n", 2)
+        fields = dict(line.split(": ", 1) for line in header.strip().splitlines())
+        title = fields["title"].strip()
+    except (ValueError, KeyError) as exc:
+        raise ValueError(f"{path.name}: expected a '---' header with 'title: ...'") from exc
     labels = [label.strip() for label in fields.get("labels", "").split(",") if label.strip()]
-    return Ticket(path, fields["title"].strip(), labels, body.strip() + "\n")
+    return Ticket(path, title, labels, body.strip() + "\n")
 
 
-def gh(*args: str, repo: str | None) -> str:
+def gh(*args: str, repo: str | None, stdin: str | None = None) -> str:
     command = ["gh", *args, *(["--repo", repo] if repo else [])]
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    result = subprocess.run(command, input=stdin, check=True, capture_output=True, text=True)
+    return result.stdout
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -52,28 +57,20 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{len(tickets)} tickets")
         return
 
-    existing_labels = {
-        label["name"]
-        for label in json.loads(gh("label", "list", "--limit", "500", "--json", "name",
-                                   repo=args.repo))
-    }  # fmt: skip
-    for label in sorted({label for t in tickets for label in t.labels} - existing_labels):
+    for label in sorted({label for t in tickets for label in t.labels}):
         colour = LABEL_COLOURS.get(label.split(":")[0], "ededed")
-        gh("label", "create", label, "--color", colour, repo=args.repo)
-        print(f"Created label {label}")
+        gh("label", "create", label, "--color", colour, "--force", repo=args.repo)
 
-    existing_titles = {
-        issue["title"]
-        for issue in json.loads(gh("issue", "list", "--state", "all", "--limit", "1000",
-                                   "--json", "title", repo=args.repo))
-    }  # fmt: skip
+    listed = gh("issue", "list", "--state", "all", "--limit", "1000", "--json", "title",
+                repo=args.repo)  # fmt: skip
+    existing = {issue["title"] for issue in json.loads(listed)}
     for ticket in tickets:
-        if ticket.title in existing_titles:
+        if ticket.title in existing:
             print(f"Skipped (exists): {ticket.title}")
             continue
-        url = gh("issue", "create", "--title", ticket.title, "--body", ticket.body,
-                 *[arg for label in ticket.labels for arg in ("--label", label)],
-                 repo=args.repo)  # fmt: skip
+        labels = [arg for label in ticket.labels for arg in ("--label", label)]
+        url = gh("issue", "create", "--title", ticket.title, "--body-file", "-", *labels,
+                 repo=args.repo, stdin=ticket.body)  # fmt: skip
         print(f"Created {url.strip()}")
 
 

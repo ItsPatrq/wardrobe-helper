@@ -17,7 +17,21 @@ def test_every_ticket_parses_and_is_indexed():
         assert "## Acceptance criteria" in ticket.body
         assert any(label.startswith("priority: ") for label in ticket.labels)
         assert any(label.startswith("roadmap: ") for label in ticket.labels)
-        assert f"(issues/{ticket.path.name})" in roadmap
+        row = next(line for line in roadmap.splitlines() if f"(issues/{ticket.path.name})" in line)
+        area, priority = (cell.strip() for cell in row.strip("|").split("|")[1:])
+        assert f"priority: {priority}" in ticket.labels
+        assert all(f"area: {a}" in ticket.labels for a in area.split(", ") if a != "—")
+
+
+def test_bad_header_names_the_file(tmp_path):
+    bad = tmp_path / "999-bad.md"
+    bad.write_text("no header here")
+    try:
+        create_issues.parse_ticket(bad)
+    except ValueError as exc:
+        assert "999-bad.md" in str(exc)
+    else:
+        raise AssertionError("expected ValueError")
 
 
 def test_dry_run_lists_tickets(capsys):
