@@ -4,21 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Wardrobe Helper{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v={{ asset_version() }}">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/">Wardrobe</a>
     <nav>
-      <a href="/wardrobe">Wardrobe</a>
-      <a href="/outfits">Outfits</a>
-      <a href="/inspirations">Inspirations</a>
-      <a href="/shopping">Shopping</a>
-      <a href="/lookbook">Lookbook</a>
-      <a href="/selling">Selling</a>
-      <a href="/stylist">Stylist</a>
+      {% for href, label in [('/wardrobe', 'Wardrobe'), ('/inspirations', 'Shop the look'), ('/shopping', 'Shopping'), ('/outfits', 'Outfits'), ('/lookbook', 'Lookbook'), ('/selling', 'Selling'), ('/stylist', 'Stylist'), ('/profile', 'My sizes')] %}
+      <a href="{{ href }}"{% if request.url.path.startswith(href) %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
     </nav>
+    <div class="topbar-end">
+      {% set running = active_searches() %}
+      <a class="searches-link{{ ' busy' if running }}{{ ' active' if request.url.path.startswith('/searches') }}" href="/searches" title="Running searches">{% if running %}<span class="spinner"></span>{{ running }} running{% else %}Searches{% endif %}</a>
+      {% for u in plan_usage() %}
+      <a class="plan" href="/searches" title="Claude plan: {{ u.percent }}% of the {{ 'current 5-hour window' if u.name == '5 h' else 'weekly limit' }} used{% if u.resets %}, resets in {{ u.resets }}{% endif %}"><span class="plan-name">{{ u.name }}</span><span class="meter"><span style="width: {{ u.percent }}%"></span></span><span class="plan-value">{{ u.percent }}%</span></a>
+      {% endfor %}
+    </div>
   </header>
   <main class="container">
     {% block content %}{% endblock %}

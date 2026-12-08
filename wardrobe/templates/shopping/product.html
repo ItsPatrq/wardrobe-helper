@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner, remote_photo, product_price %}
+{% from "_macros.html" import money, error_banner, product_photo, product_price %}
 {% block title %}{{ product.title or 'Product' }}{% endblock %}
 {% block content %}
 {{ error_banner(product.last_error, 'Last check failed: ') }}
 <div class="detail">
-  <div>{{ remote_photo(product.image_url) }}</div>
+  <div>{{ product_photo(product) }}</div>
   <div>
     <h1>{{ product.title or product.url }}</h1>
     <p><a href="{{ product.url }}" target="_blank" rel="noopener">Open in {{ product.shop }} ↗</a></p>
     <p style="font-size: 1.4rem">{{ product_price(product) }}</p>
-    <p class="muted">Regular {{ money(product.regular_price, product.currency) }} · Lowest seen {{ money(product.lowest_price, product.currency) }}</p>
+    <p class="muted">Regular {{ money(product.regular_price, product.currency) }} · Lowest 30 days before the sale (shop) {{ money(product.lowest_30d, product.currency) }} · Lowest seen {{ money(product.lowest_price, product.currency) }}</p>
     {% set points = product.history %}
     {% if product.sparkline() %}
     <svg viewBox="0 0 300 80" class="sparkline" role="img" aria-label="Price history">
@@ -17,15 +17,16 @@
     </svg>
     {% endif %}
     <div class="row">
-      <form method="post" action="/shopping/products/{{ product.id }}/refresh"><button>Check price now</button></form>
+      <a class="button" href="/wardrobe/new?product_id={{ product.id }}">I bought this — add to my wardrobe</a>
+      <form method="post" action="/shopping/products/{{ product.id }}/refresh"><button class="secondary">Check price now</button></form>
       <form method="post" action="/shopping/products/{{ product.id }}/track"><button class="secondary">{{ 'Stop tracking' if product.tracked else 'Track price' }}</button></form>
       <form method="post" action="/shopping/products/{{ product.id }}/delete"><button class="secondary">Remove</button></form>
     </div>
     <h2>History</h2>
     <table>
-      <tr><th>Checked</th><th>Price</th><th>Regular</th></tr>
+      <tr><th>Checked</th><th>Price</th><th>Regular</th><th>30-day lowest</th></tr>
       {% for p in points|reverse %}
-      <tr><td>{{ p.checked_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ money(p.price, p.currency) }}</td><td>{{ money(p.regular_price, p.currency) }}</td></tr>
+      <tr><td>{{ p.checked_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ money(p.price, p.currency) }}</td><td>{{ money(p.regular_price, p.currency) }}</td><td>{{ money(p.lowest_30d, p.currency) }}</td></tr>
       {% endfor %}
     </table>
   </div>

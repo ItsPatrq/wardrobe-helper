@@ -19,6 +19,8 @@ Each step was built on its own branch in a git worktree, went through `/simplify
 - [x] 8. Valuation and selling: resale estimates, marketplace listing drafts and lifecycle
 - [x] 9. AI stylist chat grounded in the whole database; dashboard
 - [x] 10. Local setup: country and currency config, seeded example inspiration, schedule docs
+- [x] 11. Import inspirations from a link: Instagram posts and reels, Pinterest, shop pages, image URLs
+- [x] 12. Shop the look: background pipeline (breakdown, parallel product search with exact / similar / budget / second-hand matches, whole-look cost) and a redesigned UI
 
 ## Pending
 
@@ -56,7 +58,6 @@ New features that fit the goal of helping someone who finds clothes hard.
 | [Price alerts: target price and notifications](issues/020-price-alerts-target-price-and-notifications.md) | shopping | high |
 | [Size profile per brand and fit notes](issues/021-size-profile-per-brand-and-fit-notes.md) | wardrobe | medium |
 | [Laundry and care status](issues/022-laundry-and-care-status.md) | wardrobe | low |
-| [Import inspirations from a URL](issues/023-import-inspirations-from-a-url.md) | inspirations | medium |
 | [Mobile-friendly PWA with camera upload](issues/024-mobile-friendly-pwa-with-camera-upload.md) | platform | medium |
 | [Backup, export and restore](issues/025-backup-export-and-restore.md) | platform | high |
 | [Allegro API integration for posting listings](issues/026-allegro-api-integration-for-posting-listings.md) | selling | low |

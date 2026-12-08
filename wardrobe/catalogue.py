@@ -103,8 +103,11 @@ def deals_block(session: Session, limit: int = 10) -> str:
 
 
 def owner_block() -> str:
+    from wardrobe.profile import load_summary
+
     s = get_settings()
     return tagged("owner", [
         f"name: {s.owner_name}", f"sizes: {s.owner_sizes}",
         f"style notes: {s.owner_style_notes}", f"country: {s.country}, currency: {s.currency}",
+        *load_summary(),
     ])  # fmt: skip

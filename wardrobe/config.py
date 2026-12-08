@@ -32,9 +32,25 @@ class Settings(BaseSettings):
     owner_style_notes: str = ""
 
     # "none" keeps the app fully offline with rule-based fallbacks only.
-    ai_provider: Literal["anthropic", "none"] = "none"
+    # "anthropic": API key, billed per request. "claude-code": your Claude subscription
+    # through the locally installed, logged-in Claude Code CLI (see wardrobe.claude_code).
+    ai_provider: Literal["anthropic", "claude-code", "none"] = "none"
+    claude_code_path: str = "claude"
+    claude_code_model: str = ""  # empty = Claude Code's default model
+    # Model for quick product searches (thorough searches use the default model); empty
+    # picks Sonnet for the provider in use.
+    quick_search_model: str = ""
+    whisper_model: str = "small"  # faster-whisper model for video transcripts
+    search_mode: Literal["quick", "thorough"] = "quick"  # for searches started automatically
     ai_model: str = "claude-opus-5-5"
     anthropic_api_key: str | None = None
+    # After a look is broken down, search shops for every piece automatically.
+    auto_shop: bool = True
+    # While the web app runs, re-check tracked prices when the last check is older than
+    # this many hours (new sales show up as deals); 0 switches automatic checks off.
+    price_check_hours: float = 12
+    # Extra or corrected round exchange rates (value of one unit in PLN), see wardrobe.fx.
+    fx_rates: dict[str, float] = {}
 
     @property
     def db_path(self) -> Path:

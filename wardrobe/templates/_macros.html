@@ -16,14 +16,27 @@
 {% endmacro %}
 
 {% macro remote_photo(url) %}
-{% if url %}<img class="thumb" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<div class="thumb"></div>{% endif %}
+{% if url %}<img class="thumb" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('broken')">{% else %}<div class="thumb"></div>{% endif %}
 {% endmacro %}
 
-{% macro product_price(p) %}{{ money(p.price, p.currency) }}{% if p.discount_percent %} <span class="price-drop">−{{ p.discount_percent }}%</span>{% endif %}{% endmacro %}
+{# A product's own photo; without one (shops that block reading their pages), the photo
+   of the piece it was found for, marked as such, or a tile with the shop's name. #}
+{% macro product_photo(p) %}
+{% set crop = p.piece.crop if p.piece else none %}
+<div class="pphoto{{ ' has-fallback' if crop else '' }}">
+  {% if crop %}<img class="fallback" src="/media/{{ crop }}" alt="" loading="lazy"><span class="fallback-note">{{ p.shop or 'shop' }} · no shop photo</span>
+  {% else %}<div class="noimg" aria-hidden="true"><span class="noimg-letter">{{ (p.shop or '?')[:1]|upper }}</span><span class="noimg-shop">{{ p.shop }}</span></div>{% endif %}
+  {% if p.image_url %}<img class="thumb remote" src="{{ p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
+</div>
+{% endmacro %}
+
+{% macro product_price(p) %}{{ money(p.price, p.currency) }}{% if p.discount_percent %} <span class="price-drop{{ ' inflated' if p.promo == 'inflated' }}">−{{ p.discount_percent }}%</span>{% endif %}{{ promo_badge(p) }}{% endmacro %}
+
+{% macro promo_badge(p) %}{% if p.promo == 'real' %} <span class="promo real" title="Below the lowest price of the last 30 days{% if p.lowest_30d is not none %} ({{ '%.2f'|format(p.lowest_30d) }} {{ p.currency }}, stated by the shop){% endif %}">real deal</span>{% elif p.promo == 'inflated' %} <span class="promo inflated" title="Not below the lowest price of the last 30 days{% if p.lowest_30d is not none %} ({{ '%.2f'|format(p.lowest_30d) }} {{ p.currency }}){% endif %}: the 'regular' price was raised">not a real discount</span>{% endif %}{% endmacro %}
 
 {% macro product_card(p) %}
 <a class="card" href="/shopping/products/{{ p.id }}">
-  {{ remote_photo(p.image_url) }}
+  {{ product_photo(p) }}
   <strong>{{ p.title or p.url }}</strong>
   <div>{{ product_price(p) }}</div>
   <div class="muted">{{ p.shop }}</div>
@@ -65,4 +78,87 @@
   {{ verdict_notes(s.verdict) }}
   {{ save_outfit_form(s.items, s.name, s.why or s.verdict.notes|join(' '), source) }}
 </div>
+{% endmacro %}
+
+{% macro offer_card(p, cheapest=false, cheapest_label='Cheapest', spotlight=false) %}
+<div class="offer-wrap">
+<form class="reject" method="post" action="/shopping/products/{{ p.id }}/reject"><button class="icon" title="Not like the photo — remove it and never suggest it again" aria-label="Not like the photo: remove this offer">✕</button></form>
+<a class="offer{{ ' spotlight' if spotlight }}" href="/shopping/products/{{ p.id }}" title="{{ p.note }}">
+  <div class="offer-media">
+    {{ product_photo(p) }}
+    <div class="offer-tags">
+      {% if cheapest %}<span class="badge cheapest">{{ cheapest_label }}</span>{% endif %}
+      {% if p.match == Match.BUDGET %}<span class="badge budget">cheaper lookalike</span>{% elif p.match == Match.SECOND_HAND %}<span class="badge second-hand">second-hand</span>{% endif %}
+    </div>
+  </div>
+  <div class="offer-body">
+    <span class="price">{{ product_price(p) }}</span>
+    {% if p.converted %}<span class="small">≈ {{ '%.0f'|format(p.local_price) }} {{ settings().currency }}</span>{% endif %}
+    <span class="title">{{ p.title or p.url }}</span>
+    <span class="meta">{{ p.shop }} · {% if p.shipping_cost is none %}+ shipment{% elif p.shipping_cost == 0 %}free delivery{% else %}+ {{ '%.2f'|format(p.shipping_cost) }} {{ p.currency }} delivery{% endif %}</span>
+    {% if p.pack_size > 1 and p.unit_price is not none %}<span class="meta">{{ p.pack_size }} pcs · {{ '%.2f'|format(p.unit_price) }} {{ p.currency }} each</span>{% endif %}
+    <span class="flags">
+      <span class="{{ 'ok' if p.verified else 'unsure' }}" title="{{ 'Price read from the shop page' if p.verified else 'The shop blocks automatic checks; open it to confirm' }}">{{ '✓ price checked on the shop page' if p.verified else 'price not confirmed' }}</span>
+      {% if p.in_my_size is true %}<span class="ok">✓ your size in stock</span>{% elif p.in_my_size is false %}<span class="no">✗ not in your size</span>{% endif %}
+      {% if p.wrong_gender %}<span class="no">{{ p.gender.value }}'s · not your section</span>{% elif p.gender %}<span>{{ p.gender.value if p.gender == Gender.UNISEX else p.gender.value ~ "'s" }}</span>{% endif %}
+    </span>
+    {% if p.note %}<span class="why">{{ p.note }}</span>{% endif %}
+  </div>
+</a>
+</div>
+{% endmacro %}
+
+{# A search button with a choice of how hard to search. #}
+{% macro search_menu(action, label, primary=true) %}
+<div class="split{{ ' primary' if primary else '' }}">
+  <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="{{ '' if primary else 'secondary' }} small" title="Comparison sites, marketplaces and your favourite shops, on a cheaper model">{{ label }}</button></form>
+  <details class="split-more">
+    <summary class="button {{ '' if primary else 'secondary' }} small" aria-label="More search options">▾</summary>
+    <div class="menu">
+      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="menu-item"><strong>Quick search</strong><span>Comparison sites, marketplaces and your favourite shops. Cheap.</span></button></form>
+      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="thorough"><button class="menu-item"><strong>Thorough search</strong><span>Every shop, every name for it, both languages, the exact model. Several times the usage.</span></button></form>
+    </div>
+  </details>
+</div>
+{% endmacro %}
+
+{# A running search, with a cancel button. #}
+{% macro job_bar(job) %}
+<div class="jobbar" hx-get="/searches/{{ job.id }}/bar" hx-trigger="every 4s" hx-swap="outerHTML">
+  <span class="spinner"></span>
+  <span><strong>{{ job.kind|capitalize }}</strong> · {{ job.stage }} · {{ job.seconds // 60 }}:{{ '%02d'|format(job.seconds % 60) }}</span>
+  <span class="spacer"></span>
+  <form method="post" action="/searches/{{ job.id }}/cancel"><button class="ghost small">Cancel</button></form>
+</div>
+{% endmacro %}
+
+{# Help to search by hand: the names shops use, and links that follow the chosen one. #}
+{% macro manual_search_panel(piece) %}
+{% set m = manual_search(piece) %}
+<details class="manual">
+  <summary>Find it yourself</summary>
+  <div class="manual-body">
+    <p class="small muted">Pick a name, then open a shop. Names come from the photo analysis and from what found matches before.</p>
+    <div class="chips wrap">{% for term in m.terms %}<a href="#" class="chip{{ ' active' if loop.first }}" data-term="{{ term }}">{{ term }}</a>{% endfor %}</div>
+    {% set first = m.terms[0] if m.terms else piece.name %}
+    <div class="shop-links">
+      {% for name, template in m.shops %}<a class="chip" data-template="{{ template }}" href="{{ template.replace('{query}', first|urlencode|replace('%20', '+')) }}" target="_blank" rel="noopener noreferrer">{{ name }}</a>{% endfor %}
+    </div>
+    <div class="shop-links">
+      {% for name, template in m.images %}<a class="chip image" data-template="{{ template }}" href="{{ template.replace('{query}', first|urlencode|replace('%20', '+')) }}" target="_blank" rel="noopener noreferrer">{{ name }}</a>{% endfor %}
+      {% if piece.crop %}<a class="chip image" href="/media/{{ piece.crop }}" download>Download the photo</a> <a class="chip image" href="https://lens.google.com/" target="_blank" rel="noopener noreferrer">Google Lens (upload it)</a>{% endif %}
+    </div>
+  </div>
+</details>
+{% endmacro %}
+
+{# Where the look is in finding offers. Nothing here means anything was bought. #}
+{% macro status_badge(insp) %}
+{% set labels = {'queued': 'waiting', 'analysing': 'identifying pieces', 'shopping': 'searching shops'} %}
+{% if insp.is_working %}<span class="badge working" title="Being processed now">{{ labels[insp.status.value] }}…</span>
+{% elif insp.status == LookStatus.FAILED %}<span class="badge failed" title="{{ insp.status_detail }}">search failed</span>
+{% elif not insp.pieces %}<span class="badge" title="The photo has not been broken down into pieces yet">not analysed</span>
+{% elif insp.unsearched %}<span class="badge unsearched" title="Some pieces have not been searched in shops yet">{{ insp.unsearched }} not searched</span>
+{% elif insp.pieces|selectattr('base.products')|list %}<span class="badge done" title="Every piece was searched in shops; offers are below">offers found</span>
+{% else %}<span class="badge" title="Every piece was searched, nothing matched">no offers</span>{% endif %}
 {% endmacro %}

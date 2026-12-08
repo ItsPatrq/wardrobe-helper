@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}My sizes{% endblock %}
+{% block content %}
+<h1>My sizes &amp; measurements</h1>
+<p class="muted">Used when shopping: product searches ask for these sizes and mark each offer as in your size or not. Measure with a soft tape, snug but not tight. Leave a field empty until you have measured it.</p>
+{% if saved %}<p class="banner">Saved.</p>{% endif %}
+<form method="post" action="/profile" class="stack" style="max-width: 760px">
+  <label>I shop in the
+    <select name="shops_for">{% for g in genders %}<option value="{{ g.value }}" {% if profile.shops_for == g %}selected{% endif %}>{{ {'men': "men's section", 'women': "women's section", '': 'both sections'}[g.value] }}</option>{% endfor %}</select>
+    <span class="muted small">Searches return only this section's (or unisex) items; offers from the other section are marked and never counted as cheapest.</span></label>
+  <h2>Sizes</h2>
+  <div class="grid2">
+    {% for field, label, hint in sizes %}
+    <label>{{ label }} <input name="{{ field }}" value="{{ profile[field] }}" placeholder="{{ hint }}"></label>
+    {% endfor %}
+  </div>
+  <h2>Measurements (cm)</h2>
+  <div class="grid2">
+    {% for field, label, how in measurements %}
+    <label>{{ label }}
+      <input name="{{ field }}" inputmode="decimal" value="{{ '%g'|format(profile[field]) if profile[field] is not none else '' }}">
+      <span class="muted small">{{ how }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <label>Favourite shops for alternatives <input name="favourite_shops" value="{{ profile.favourite_shops }}" placeholder="e.g. Zara, Reserved">
+    <span class="muted small">Searched first when looking for alternatives and lookalikes (comma separated).</span></label>
+  <label>Fit notes <textarea name="fit_notes" rows="2" placeholder="e.g. broad shoulders, prefer relaxed trousers">{{ profile.fit_notes }}</textarea></label>
+  <div><button>Save</button></div>
+</form>
+{% endblock %}

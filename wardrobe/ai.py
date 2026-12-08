@@ -9,12 +9,15 @@ import mimetypes
 from collections.abc import Callable, Sequence
 from functools import cache
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import anthropic
 from pydantic import BaseModel
 
 from wardrobe.config import get_settings
+
+if TYPE_CHECKING:
+    from wardrobe.claude_code import ClaudeCodeAI
 
 Effort = Literal["low", "medium", "high"]
 # Server-side fallback: if the model declines, the API retries on a recommended model.
@@ -31,6 +34,17 @@ class AIError(RuntimeError):
     """The AI provider could not produce a usable answer."""
 
 
+class LimitReached(AIError):
+    """The Claude plan's usage limit is used up; searches cut off by it are incomplete."""
+
+
+class SearchCancelled(AIError):
+    """The owner cancelled the search."""
+
+    def __init__(self, message: str = "Cancelled"):
+        super().__init__(message)
+
+
 def image_block(path: Path) -> dict:
     media_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
     data = base64.standard_b64encode(path.read_bytes()).decode()
@@ -42,11 +56,19 @@ class AI:
         self.client = client
         self.model = model
 
-    def _send(self, method, effort: Effort, system: str | None, messages: list, **kwargs):
+    def _send(
+        self,
+        method,
+        effort: Effort,
+        system: str | None,
+        messages: list,
+        model: str | None = None,
+        **kwargs,
+    ):
         """Call a ``beta.messages`` method with shared options and error handling."""
         try:
             response = method(
-                model=self.model,
+                model=model or self.model,
                 max_tokens=16000,
                 system=system or anthropic.omit,
                 messages=messages,
@@ -76,10 +98,12 @@ class AI:
         system: str | None = None,
         effort: Effort = "medium",
         tools: list[dict] | None = None,
+        model: str | None = None,
     ) -> T:
         """Ask for a structured answer validated against ``schema``.
 
-        ``tools`` may hold server tools (e.g. web search) the model can use first.
+        ``tools`` may hold server tools (e.g. web search) the model can use first;
+        ``model`` overrides the configured model (e.g. a cheaper one for quick searches).
         """
         content = [*(image_block(p) for p in images), {"type": "text", "text": instructions}]
         response = self._send(
@@ -87,6 +111,7 @@ class AI:
             effort,
             system,
             [{"role": "user", "content": content}],
+            model=model,
             output_format=schema,
             tools=tools or anthropic.omit,
         )
@@ -106,7 +131,10 @@ class AI:
         return "".join(block.text for block in response.content if block.type == "text")
 
 
-NOT_CONFIGURED = "AI is not configured (set WARDROBE_AI_PROVIDER=anthropic)."
+NOT_CONFIGURED = (
+    "AI is not configured (set WARDROBE_AI_PROVIDER=claude-code to use your Claude "
+    "subscription, or anthropic with an API key)."
+)
 
 
 def run_ai[T](task: Callable[[AI], T]) -> tuple[T | None, str]:
@@ -121,7 +149,7 @@ def run_ai[T](task: Callable[[AI], T]) -> tuple[T | None, str]:
 
 
 def ai_enabled() -> bool:
-    return get_settings().ai_provider == "anthropic"
+    return get_settings().ai_provider in ("anthropic", "claude-code")
 
 
 @cache
@@ -129,10 +157,14 @@ def _client(api_key: str | None) -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=api_key, timeout=TIMEOUT_SECONDS)
 
 
-def get_ai() -> AI | None:
+def get_ai() -> "AI | ClaudeCodeAI | None":
     if not ai_enabled():
         return None
     settings = get_settings()
+    if settings.ai_provider == "claude-code":
+        from wardrobe.claude_code import ClaudeCodeAI
+
+        return ClaudeCodeAI(settings.claude_code_path, settings.claude_code_model)
     return AI(_client(settings.anthropic_api_key or None), settings.ai_model)
 
 

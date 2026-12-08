@@ -70,6 +70,41 @@ def shop_links(query: str, local_query: str = "") -> list[ShopLink]:
     return links
 
 
+@dataclass(frozen=True)
+class LinkCheck:
+    shop: Shop
+    url: str
+    ok: bool  # False: the link is broken
+    detail: str
+    verified: bool = True  # False: the shop blocks automated checks, test it in a browser
+
+
+def check_link(shop: Shop, query: str, client) -> LinkCheck:
+    """Open a shop's search link and judge whether it really searched for ``query``.
+
+    A link is bad when it errors, redirects to the shop's home page, or the page does
+    not mention the query at all (search engines echo the query back).
+    """
+    url = shop.link(query)
+    try:
+        response = client.get(url)
+    except Exception as exc:  # network errors of any kind are a failed check
+        return LinkCheck(shop, url, False, f"error: {exc.__class__.__name__}")
+    final = str(response.url)
+    if response.status_code in (401, 403, 429):
+        detail = f"blocks automated checks ({response.status_code}); open it in a browser"
+        return LinkCheck(shop, url, True, detail, verified=False)
+    if response.status_code >= 400:
+        return LinkCheck(shop, url, False, f"HTTP {response.status_code}")
+    path = final.split("://", 1)[-1].partition("/")[2].strip("/")
+    if not path or path in ("pl", "pl_pl", "pl-pl", "pl/pl"):
+        return LinkCheck(shop, url, False, f"redirected to the home page ({final})")
+    words = [w for w in query.lower().split() if len(w) > 2]
+    if words and not any(w in response.text.lower() for w in words):
+        return LinkCheck(shop, url, False, "page does not mention the query")
+    return LinkCheck(shop, url, True, "searches")
+
+
 def marketplaces() -> list[Shop]:
     """Places to sell second-hand clothes in the configured country."""
     settings = get_settings()

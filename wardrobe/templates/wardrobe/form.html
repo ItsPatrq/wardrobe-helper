@@ -5,7 +5,18 @@
 {% block title %}{{ 'Add item' if is_new else 'Edit ' ~ item.name }}{% endblock %}
 {% block content %}
 <h1>{{ 'Add item' if is_new else 'Edit ' ~ item.name }}</h1>
+{% if is_new and (piece or product) %}
+<div class="card row" style="margin-bottom: 1rem">
+  {% if product and product.image_url %}<img class="crop" src="{{ product.image_url }}" alt="" referrerpolicy="no-referrer">{% elif piece and piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="">{% endif %}
+  <div class="stack-sm">
+    <strong>Adding from {% if product %}{{ product.shop }}{% else %}your look{% endif %}</strong>
+    {% set has_picture = (product and product.image_url) or (piece and piece.crop) %}
+    <span class="muted small">Details are filled in from {{ 'the product and ' if product }}the look{% if has_picture %}; that picture is used unless you upload your own{% endif %}.{% if product %} Price tracking stops.{% endif %}</span>
+  </div>
+</div>
+{% endif %}
 <form class="stack" method="post" enctype="multipart/form-data" action="{{ '/wardrobe' if is_new else back }}">
+  {% if is_new %}{% if piece %}<input type="hidden" name="piece_id" value="{{ piece.id }}">{% endif %}{% if product %}<input type="hidden" name="product_id" value="{{ product.id }}">{% endif %}{% endif %}
   <label>Name <input name="name" required value="{{ item.name }}" placeholder="White oversized tee"></label>
   <label>Photo <input type="file" name="photo" accept="image/*"></label>
   <label>Category {{ select('category', categories, item.category) }}</label>

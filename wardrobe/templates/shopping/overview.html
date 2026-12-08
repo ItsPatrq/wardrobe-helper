@@ -8,12 +8,20 @@
   <form method="post" action="/shopping/refresh"><button>Check all prices now</button></form>
 </div>
 
-{% if deals %}
-<h2>Deals right now</h2>
+{% set real = deals|selectattr('promo', 'equalto', 'real')|list %}
+{% set other = deals|rejectattr('promo', 'equalto', 'real')|list %}
+<p class="muted small">Prices are re-checked automatically while the app runs{% if settings().price_check_hours %} (every {{ '%g'|format(settings().price_check_hours) }} h){% endif %}. A <span class="promo real">real deal</span> is cheaper than the lowest price of the 30 days before the sale, as the shop states it (EU Omnibus rule) or as this app saw it.</p>
+{% if real %}
+<h2>Real deals right now</h2>
 <div class="grid">
-  {% for p in deals %}
-  {{ product_card(p) }}
-  {% endfor %}
+  {% for p in real %}{{ product_card(p) }}{% endfor %}
+</div>
+{% endif %}
+{% if other %}
+<h2>{{ 'Other markdowns' if real else 'Deals right now' }}</h2>
+<p class="muted small">Cheaper than the regular or highest price seen, but not confirmed below the 30-day lowest.</p>
+<div class="grid">
+  {% for p in other %}{{ product_card(p) }}{% endfor %}
 </div>
 {% endif %}
 

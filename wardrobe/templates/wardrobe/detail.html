@@ -22,6 +22,7 @@
       {% endfor %}
     </table>
     {% if item.notes %}<p>{{ item.notes }}</p>{% endif %}
+    {% if item.piece %}<p class="muted small">From the look <a href="/inspirations/{{ item.piece.inspiration_id }}">{{ item.piece.inspiration.title or 'Untitled look' }}</a>{% if item.product %} · bought at <a href="/shopping/products/{{ item.product.id }}">{{ item.product.shop }}</a>{% endif %}</p>{% endif %}
     <div class="row">
       <a class="button" href="/wardrobe/{{ item.id }}/edit">Edit</a>
       <a class="button secondary" href="/selling/items/{{ item.id }}/listing">Sell</a>

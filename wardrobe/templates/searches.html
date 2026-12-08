@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Searches{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Searches</h1>
+  <p class="lede">What the AI is doing right now. Cancel a search to stop it at once; offers it already found are kept.</p>
+</header>
+{% set usage = plan_usage() %}
+{% if usage %}
+<div class="totals">
+  {% for u in usage %}
+  <div class="stat"><span class="label">{{ 'Current 5-hour window' if u.name == '5 h' else 'This week' }}</span>
+    <strong>{{ u.percent }}%<small> used</small></strong>
+    <div class="meter large" role="meter" aria-valuenow="{{ u.percent }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ u.percent }}%"></span></div>
+    <span class="hint">{% if u.resets %}resets in {{ u.resets }}{% endif %}</span></div>
+  {% endfor %}
+</div>
+{% else %}
+<p class="muted small">Plan usage appears here after the first search with the Claude Code provider.</p>
+{% endif %}
+<div hx-get="/searches/list" hx-trigger="every 3s" hx-swap="innerHTML">{% include "_searches.html" %}</div>
+{% endblock %}

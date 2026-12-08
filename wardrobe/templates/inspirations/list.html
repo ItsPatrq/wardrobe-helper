@@ -1,24 +1,59 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo %}
-{% block title %}Inspirations{% endblock %}
+{% from "_macros.html" import photo, error_banner, money, status_badge %}
+{% block title %}Shop the look{% endblock %}
 {% block content %}
-<h1>Inspirations</h1>
-<form class="card stack" method="post" action="/inspirations" enctype="multipart/form-data">
-  <strong>Add a look you like</strong>
-  <label>Photo <input type="file" name="photo" accept="image/*" required></label>
-  <label>Source <input name="source" placeholder="Instagram account, URL…"></label>
-  <label>Notes <input name="notes" placeholder="What do you like about it?"></label>
-  <div><button type="submit">Add{% if ai_enabled() %} &amp; analyse{% endif %}</button></div>
+{% set working_ids = inspirations|selectattr('is_working')|map(attribute='id')|list %}
+{% if working_ids %}<div hidden hx-get="/inspirations/progress?{% for i in working_ids %}id={{ i }}{{ '&' if not loop.last }}{% endfor %}" hx-trigger="every 5s" hx-swap="none"></div>{% endif %}
+<h1>Shop the look</h1>
+<p class="muted">Paste a post or upload a photo. Every piece is identified and searched in shops — exact item, alternatives, the cheapest options and second-hand.</p>
+{{ error_banner(error) }}
+{% if not ai_enabled() %}<p class="banner">AI is off (set <code>WARDROBE_AI_PROVIDER=anthropic</code> and an API key). Photos are saved; pieces can be added by hand.</p>{% endif %}
+
+<div class="import">
+  <form class="card stack" method="post" action="/inspirations/import">
+    <h3>Paste a link</h3>
+    <input type="url" name="url" required placeholder="https://www.instagram.com/p/… · Pinterest pin · shop page" aria-label="Link">
+    <input name="notes" placeholder="Notes (optional — the post's caption is kept otherwise)" aria-label="Notes">
+    <label class="check"><input type="checkbox" name="every_photo" value="true" checked> Every photo of a carousel</label>
+    <div><button type="submit">{% if ai_enabled() %}Import &amp; find offers{% else %}Import{% endif %}</button></div>
+  </form>
+  <form class="card stack" method="post" action="/inspirations" enctype="multipart/form-data">
+    <h3>Upload a photo</h3>
+    <input type="file" name="photo" accept="image/*" required aria-label="Photo">
+    <input name="source" placeholder="Source (account, URL…)" aria-label="Source">
+    <input name="notes" placeholder="Notes" aria-label="Notes">
+    <div><button type="submit" class="secondary">Upload</button></div>
+  </form>
+</div>
+
+{% set pending = inspirations|selectattr('needs_shopping')|list %}
+{% if ai_enabled() and pending %}
+<form class="banner spread" method="post" action="/inspirations/shop-all">
+  <input type="hidden" name="source" value="{{ source }}">
+  <span>{{ pending|length }} look{{ '' if pending|length == 1 else 's' }} not searched yet.</span>
+  <button>Find offers for all</button>
 </form>
-<div class="grid" style="margin-top: 1rem">
+{% endif %}
+{% if source %}
+<div class="row spread" style="margin-top: 1.5rem">
+  <p class="muted" style="margin: 0">{{ inspirations|length }} looks from <a href="{{ source }}" target="_blank" rel="noopener noreferrer">{{ source }}</a></p>
+  <a class="chip" href="/inspirations">Show all looks</a>
+</div>
+{% endif %}
+
+<div class="grid" style="margin-top: 1.25rem">
   {% for insp in inspirations %}
-  <a class="card" href="/inspirations/{{ insp.id }}">
-    {{ photo(insp.photo, insp.title or 'Inspiration', small=true) }}
+  {% set total = totals[insp.id] %}
+  <a class="card look-card" href="/inspirations/{{ insp.id }}">
+    <div class="media-wrap">{{ photo(insp.photo, insp.title or 'Look', small=true) }}{{ status_badge(insp) }}</div>
     <strong>{{ insp.title or 'Untitled look' }}</strong>
-    <div class="muted">{{ insp.pieces|length }} pieces</div>
+    <div class="meta">
+      <span class="muted small">{{ insp.pieces|length }} pieces{% set shared = insp.pieces|selectattr('same_as_id')|list %}{% if shared %} · {{ shared|length }} shared{% endif %}</span>
+      {% if total and total.originals_found %}<span class="small">originals <span class="price">{{ money(total.originals, total.currency) }}</span></span>{% elif total %}<span class="small muted">alternatives from {{ money(total.cheapest, total.currency) }}</span>{% endif %}
+    </div>
   </a>
   {% else %}
-  <p class="muted">No inspirations yet.</p>
+  <p class="muted">No looks yet — paste your first link above.</p>
   {% endfor %}
 </div>
 {% endblock %}

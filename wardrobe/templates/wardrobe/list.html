@@ -1,24 +1,34 @@
 {% extends "base.html" %}
 {% from "_macros.html" import select, photo %}
 {% block title %}Wardrobe{% endblock %}
+{% macro filter_url(cat) %}/wardrobe?{{ {'q': q, 'category': cat, 'status': status}|urlencode }}{% endmacro %}
 {% block content %}
-<div class="row" style="justify-content: space-between">
+<div class="row spread">
   <h1>My wardrobe</h1>
   <a class="button" href="/wardrobe/new">Add item</a>
 </div>
-<form class="row" method="get" action="/wardrobe">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search name, brand, colour, tag">
-  {{ select("category", categories, category, blank="All categories") }}
+<form class="searchbar" method="get" action="/wardrobe">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, brand, colour, tag" aria-label="Search">
+  <input type="hidden" name="category" value="{{ category }}">
   {{ select("status", statuses, status, blank="Any status") }}
-  <button type="submit" class="secondary">Filter</button>
+  <button type="submit" class="secondary">Search</button>
 </form>
-<p class="muted">{{ items|length }} item{{ '' if items|length == 1 else 's' }}</p>
+<nav class="chips" aria-label="Categories">
+  <a class="chip{% if not category %} active{% endif %}" href="{{ filter_url('') }}">All</a>
+  {% for c in categories %}<a class="chip{% if category == c %} active{% endif %}" href="{{ filter_url(c.value) }}">{{ c.value }}</a>{% endfor %}
+</nav>
+<p class="muted small">{{ items|length }} item{{ '' if items|length == 1 else 's' }}</p>
 <div class="grid">
   {% for item in items %}
   <a class="card" href="/wardrobe/{{ item.id }}">
     {{ photo(item.photo, item.name, small=true) }}
     <strong>{{ item.name }}</strong>
-    <div class="muted">{{ item.category.value }}{% if item.color %} · {{ item.color }}{% endif %}{% if item.brand %} · {{ item.brand }}{% endif %}</div>
+    <div class="row">
+      <span class="tag">{{ item.category.value }}</span>
+      {% if item.color %}<span class="tag">{{ item.color }}</span>{% endif %}
+      {% if item.brand %}<span class="muted small">{{ item.brand }}</span>{% endif %}
+    </div>
+    <span class="muted small">worn {{ item.times_worn }}×</span>
   </a>
   {% else %}
   <p>Nothing here yet. <a href="/wardrobe/new">Add your first item.</a></p>

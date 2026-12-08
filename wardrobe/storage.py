@@ -18,17 +18,29 @@ def thumb_of(relative: str) -> str:
     return relative.removesuffix(".jpg") + "_s.jpg"
 
 
-def save_image(upload: UploadFile | None, folder: str) -> str | None:
-    """Store an uploaded image as a normalised JPEG and return its media-relative path.
+class NotAnImage(ValueError):
+    """The data could not be read as an image."""
 
-    Returns ``None`` when no file was uploaded. EXIF rotation is applied, large photos
-    are downscaled and a small preview (see ``thumb_of``) is written for grids.
+
+def save_file(source: BinaryIO | Path, folder: str) -> str:
+    """Store image data as a normalised JPEG and return its media-relative path.
+
+    EXIF rotation is applied, large photos are downscaled and a small preview (see
+    ``thumb_of``) is written for grids. Raises ``NotAnImage`` for unreadable data.
     """
+    try:
+        return store_image(load_image(source), folder)
+    except (UnidentifiedImageError, OSError) as exc:
+        raise NotAnImage(str(exc)) from exc
+
+
+def save_image(upload: UploadFile | None, folder: str) -> str | None:
+    """Store an uploaded image (see ``save_file``); ``None`` when nothing was uploaded."""
     if upload is None or not upload.filename:
         return None
     try:
-        return store_image(load_image(upload.file), folder)
-    except (UnidentifiedImageError, OSError) as exc:
+        return save_file(upload.file, folder)
+    except NotAnImage as exc:
         raise HTTPException(status_code=400, detail="Uploaded file is not an image") from exc
 
 
