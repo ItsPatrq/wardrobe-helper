@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, select, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel %}
+{% from "_macros.html" import photo, select, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, product_price, size_badge, decision_buttons %}
 {% block title %}{{ inspiration.title or 'Look' }}{% endblock %}
 {% macro piece_fields(p) %}
   <label>Name <input name="name" required value="{{ p.name if p else '' }}"></label>
@@ -47,18 +47,47 @@
     </div>
     {% endif %}
 
+    {% if pieces %}
+    <section class="look-summary" aria-label="Best buy per piece">
+      <h2 class="section-label">Best buy per piece</h2>
+      <ul>
+        {% for piece, matches in pieces %}{% set best = best_offer(piece) %}
+        <li class="decision-{{ piece.base.decision.value or 'none' }}">
+          <a class="summary-name" href="#piece-{{ piece.id }}">{{ piece.name }}</a>
+          {% if best %}
+          <a class="summary-offer" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" title="{{ best.title }}"><span class="price">{{ product_price(best) }}</span> <span class="muted small">{{ best.shop }} ↗</span></a>
+          {{ size_badge(best) }}
+          {% elif piece.searched %}<span class="muted small">no offer to buy</span>
+          {% else %}<span class="badge unsearched">not searched</span>{% endif %}
+          {{ decision_buttons(piece) }}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
     <div class="toolbar">
-      {% if ai_enabled() and not working %}
+      {% if not working %}
       {% if pieces %}
       {{ search_menu('/inspirations/' ~ inspiration.id ~ '/shop', 'Search shops again', primary=true) }}
       {% endif %}
-      <form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button class="{{ 'secondary' if pieces else '' }}">{{ 'Re-analyse' if pieces else 'Identify pieces &amp; find offers'|safe }}</button></form>
+      {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button class="{{ 'secondary' if pieces else '' }}">{{ 'Re-analyse' if pieces else 'Identify pieces &amp; find offers'|safe }}</button></form>{% endif %}
       {% endif %}
-      {% if pieces %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
+      {% if pieces and wardrobe_count() %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
       <span class="spacer"></span>
-      <label class="check small"><input type="checkbox" id="show-alternatives"> Show alternatives</label>
       <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this look?')"><button class="ghost danger small">Delete look</button></form>
     </div>
+    {% if pieces %}
+    <div class="offer-filters chips" role="group" aria-label="Filter offers">
+      <span class="muted small">Show offers:</span>
+      <button type="button" class="chip" data-filter="size" aria-pressed="false">My size only</button>
+      <button type="button" class="chip" data-filter="verified" aria-pressed="false">Price checked</button>
+      <button type="button" class="chip" data-filter="deal" aria-pressed="false">Real deals</button>
+      <button type="button" class="chip" data-filter="second-hand" aria-pressed="false">Second-hand</button>
+      <span class="spacer"></span>
+      <label class="check small"><input type="checkbox" id="show-alternatives"> Open all alternatives</label>
+    </div>
+    {% endif %}
 
     <div class="pieces">
       {% for piece, matches in pieces %}
@@ -91,6 +120,7 @@
         </header>
 
         {% for job in piece_jobs %}{{ job_bar(job) }}{% endfor %}
+        <p class="filtered-note muted small" hidden>No offer of this piece matches the filters above.</p>
 
         {% if piece.originals %}
         <div class="original">
@@ -130,29 +160,34 @@
         {% endif %}
 
         <footer class="piece-actions">
-          {% if ai_enabled() and not working and not piece_jobs %}
+          {% if not working and not piece_jobs %}
           {{ search_menu('/shopping/pieces/' ~ piece.id ~ '/find', 'Search again') }}
-          {{ search_menu('/shopping/pieces/' ~ piece.id ~ '/lookalikes', 'Much cheaper lookalikes', primary=false) }}
+          {{ search_menu('/shopping/pieces/' ~ piece.id ~ '/lookalikes', 'Much cheaper lookalikes', primary=false, kind='lookalikes') }}
           {% endif %}
-          {% if piece.items %}
+          {{ decision_buttons(piece) }}
           {% for item in piece.items %}<a class="badge done" href="/wardrobe/{{ item.id }}">In your wardrobe: {{ item.name }}</a>{% endfor %}
-          {% else %}
-          <a class="button ghost small" href="/wardrobe/new?piece_id={{ piece.id }}">Add to my wardrobe</a>
-          {% endif %}
-          <a class="button ghost small" href="/shopping/pieces/{{ piece.id }}">Track a link</a>
           <span class="spacer"></span>
           {% if piece.base.sources_checked or piece.base.products %}{% set missed = missed_sources(piece.base) %}{% set required = required_for(piece.base) %}
           <span class="coverage" title="{% if missed %}Not covered: {{ missed|join(', ') }}{% endif %}">Searched {{ required|length - missed|length }} of {{ required|length }} shops{% if piece.base.searched_with %} · {{ piece.base.searched_with }}{% endif %}{% if missed %} · not covered: {{ missed|length }}{% endif %}</span>
           {% endif %}
         </footer>
-        {{ manual_search_panel(piece) }}
-        <details class="edit">
-          <summary>Edit piece</summary>
-          <form class="stack" method="post" action="/inspirations/pieces/{{ piece.id }}">
-            {{ piece_fields(piece) }}
-            <div class="row"><button>Save</button></div>
-          </form>
-          <form method="post" action="/inspirations/pieces/{{ piece.id }}/delete"><button class="ghost danger small">Remove piece</button></form>
+        <details class="more-actions">
+          <summary>⋯ More: find it yourself, track a link, edit</summary>
+          <div class="more-body">
+            <div class="row">
+              {% if not piece.items %}<a class="button ghost small" href="/wardrobe/new?piece_id={{ piece.id }}">Add to my wardrobe</a>{% endif %}
+              <a class="button ghost small" href="/shopping/pieces/{{ piece.id }}">Track a link</a>
+            </div>
+            {{ manual_search_panel(piece) }}
+            <details class="edit">
+              <summary>Edit piece</summary>
+              <form class="stack" method="post" action="/inspirations/pieces/{{ piece.id }}">
+                {{ piece_fields(piece) }}
+                <div class="row"><button>Save</button></div>
+              </form>
+              <form method="post" action="/inspirations/pieces/{{ piece.id }}/delete"><button class="ghost danger small">Remove piece</button></form>
+            </details>
+          </div>
         </details>
       </section>
       {% else %}
@@ -183,6 +218,39 @@
       sections.forEach(function (d) { d.open = toggle.checked; });
       try { localStorage.setItem("show-alternatives", toggle.checked ? "1" : "0"); } catch (e) {}
     });
+  })();
+  // Offer filters: hide offers that are not in the owner's size, not price-checked…
+  (function () {
+    var bar = document.querySelector(".offer-filters");
+    if (!bar) return;
+    var tests = {
+      size: function (o) { return o.dataset.size === "yes"; },
+      verified: function (o) { return o.dataset.verified === "yes"; },
+      deal: function (o) { return o.dataset.deal === "yes"; },
+      "second-hand": function (o) { return o.dataset.match === "second-hand"; }
+    };
+    var active = [];
+    try { active = JSON.parse(localStorage.getItem("offer-filters") || "[]"); } catch (e) {}
+    function apply() {
+      bar.querySelectorAll("[data-filter]").forEach(function (b) { b.setAttribute("aria-pressed", active.indexOf(b.dataset.filter) >= 0); b.classList.toggle("active", active.indexOf(b.dataset.filter) >= 0); });
+      document.querySelectorAll(".offer-wrap").forEach(function (o) {
+        o.hidden = !active.every(function (f) { return tests[f](o); });
+      });
+      document.querySelectorAll(".piece").forEach(function (piece) {
+        var offers = piece.querySelectorAll(".offer-wrap"), visible = piece.querySelectorAll(".offer-wrap:not([hidden])");
+        var note = piece.querySelector(".filtered-note");
+        if (note) note.hidden = !(offers.length && !visible.length);
+      });
+    }
+    bar.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-filter]");
+      if (!button) return;
+      var f = button.dataset.filter, i = active.indexOf(f);
+      if (i >= 0) active.splice(i, 1); else active.push(f);
+      try { localStorage.setItem("offer-filters", JSON.stringify(active)); } catch (e) {}
+      apply();
+    });
+    apply();
   })();
   // Find it yourself: picking a name points every search link at it.
   document.querySelectorAll(".manual").forEach(function (panel) {

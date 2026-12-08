@@ -69,8 +69,25 @@ def start_new_looks(background: BackgroundTasks, session: Session, inspirations:
     start_looks(background, session, inspirations, shop=get_settings().auto_shop)
 
 
+LOOK_FILTERS = {
+    "deal": lambda i: any(p.promo == "real" for piece in i.pieces for p in piece.base.products
+                          if not p.photo_rejection),
+    "missing": lambda i: any(piece.searched and not piece.offers() for piece in i.pieces),
+    "unsearched": lambda i: bool(i.pieces) and i.unsearched > 0,
+    "unanalysed": lambda i: not i.pieces,
+    "working": lambda i: i.is_working or i.status == LookStatus.FAILED,
+}  # fmt: skip
+
+
 @router.get("")
-def list_inspirations(request: Request, session: SessionDep, error: str = "", source: str = ""):
+def list_inspirations(
+    request: Request,
+    session: SessionDep,
+    error: str = "",
+    source: str = "",
+    show: str = "",
+    sort: str = "newest",
+):
     query = (
         select(Inspiration)
         .options(WITH_PRODUCTS)
@@ -78,13 +95,29 @@ def list_inspirations(request: Request, session: SessionDep, error: str = "", so
     )
     if source:
         query = query.where(Inspiration.source == source)
-    inspirations = session.exec(query).all()
+    every = list(session.exec(query).all())
+    totals = {i.id: look.look_total(i) for i in every}
+    counts = {name: sum(1 for i in every if test(i)) for name, test in LOOK_FILTERS.items()}
+    inspirations = [i for i in every if show not in LOOK_FILTERS or LOOK_FILTERS[show](i)]
+    if sort == "oldest":
+        inspirations.reverse()
+    elif sort == "cheapest":
+
+        def cheapest(i: Inspiration) -> float:
+            total = totals[i.id]
+            return total.cheapest if total else float("inf")
+
+        inspirations.sort(key=cheapest)
     return templates.TemplateResponse(
         request,
         "inspirations/list.html",
         {
             "inspirations": inspirations,
-            "totals": {i.id: look.look_total(i) for i in inspirations},
+            "every": every,
+            "totals": totals,
+            "counts": counts,
+            "show": show,
+            "sort": sort,
             "source": source,
             "error": error,
         },

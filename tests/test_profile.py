@@ -61,7 +61,7 @@ def test_searches_ask_for_the_owners_size_and_offers_show_it(client, session, ai
     assert [p.url for p in piece.offers()] == ["https://b.pl/41", "https://a.pl/48"]
     assert piece.cheapest_original.url == "https://b.pl/41"
     page = client.get(f"/inspirations/{insp.id}").text
-    assert "your size in stock" in page and "not in your size" in page
+    assert "✓ your size" in page and "✗ not your size" in page
     assert session.exec(select(Product)).all()
 
 

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import money, product_price, size_badge, check_flag, decision_buttons %}
+{% block title %}Buy list{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Buy list</h1>
+  <p class="lede">For every piece of your looks, the one offer worth buying: price, your size and a genuine discount weighed together. Mark what you want, what you bought and what to skip.</p>
+</header>
+
+<div class="totals">
+  <div class="stat"><span class="label">On your list</span><strong>{{ money(total_want, settings().currency) }}</strong><span class="hint">{{ want_count }} piece{{ '' if want_count == 1 else 's' }} marked “want”</span></div>
+  <div class="stat"><span class="label">Everything shown</span><strong>{{ money(total_shown, settings().currency) }}</strong><span class="hint">best offer for {{ shown }} piece{{ '' if shown == 1 else 's' }}</span></div>
+  {% if unfound_count %}<a class="stat stat-link" href="/buy/unfound"><span class="label">Not found yet</span><strong>{{ unfound_count }}</strong><span class="hint">pieces without a single offer — search deeper →</span></a>{% endif %}
+</div>
+
+<form class="filters" method="get" action="/buy">
+  <div class="chips" role="group" aria-label="Show">
+    {% for key, label in [('open', 'To decide'), ('want', 'Want'), ('bought', 'Bought'), ('skip', 'Skipped'), ('all', 'All')] %}
+    <a class="chip{{ ' active' if show == key }}" href="?show={{ key }}&group={{ group }}{{ '&size=1' if size }}">{{ label }} <span class="muted">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+  <span class="spacer"></span>
+  <label class="check small"><input type="checkbox" name="size" value="1" {{ 'checked' if size }} onchange="this.form.submit()"> My size confirmed only</label>
+  <input type="hidden" name="show" value="{{ show }}">
+  <label class="small">Group by <select name="group" onchange="this.form.submit()"><option value="look" {{ 'selected' if group == 'look' }}>look</option><option value="category" {{ 'selected' if group == 'category' }}>category</option></select></label>
+  <noscript><button class="small">Apply</button></noscript>
+</form>
+
+{% for title, rows in groups %}
+<section class="buy-group">
+  <h2>{% if group == 'look' %}<a href="/inspirations/{{ rows[0].looks[0].id }}">{{ title }}</a>{% else %}{{ title|capitalize }}{% endif %} <span class="muted small">· {{ money(rows|map(attribute='best')|select|map(attribute='local_total')|sum, settings().currency) }}</span></h2>
+  <ul class="buy-rows">
+    {% for row in rows %}{% set p = row.best %}
+    <li class="buy-row decision-{{ row.decision.value or 'none' }}" id="buy-{{ row.piece.id }}">
+      {% if row.piece.crop %}<img class="crop" src="/media/{{ row.piece.crop }}" alt="" loading="lazy">{% else %}<span class="crop"></span>{% endif %}
+      <div class="buy-piece">
+        <a href="/inspirations/{{ row.looks[0].id }}#piece-{{ row.piece.id }}"><strong>{{ row.piece.name }}</strong></a>
+        <span class="muted small">{{ row.piece.category.value }} · {{ row.offers }} offer{{ '' if row.offers == 1 else 's' }}{% if row.looks|length > 1 %} · in {{ row.looks|length }} looks{% endif %}</span>
+      </div>
+      {% if p %}
+      <a class="buy-offer" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" title="{{ p.title }}">
+        <span class="price">{{ product_price(p) }}</span>
+        <span class="small">{{ p.shop }}{% if p.match == Match.SECOND_HAND %} · second-hand{% elif p.match == Match.EXACT %} · the original{% endif %} ↗</span>
+        <span class="flags small">{{ size_badge(p) }} {{ check_flag(p) }}</span>
+      </a>
+      {% else %}
+      <span class="buy-offer muted small">No offer you can buy (wrong size or no price)</span>
+      {% endif %}
+      {{ decision_buttons(row.piece) }}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="muted">Nothing here. {% if show != 'all' %}<a href="?show=all">Show every piece</a>.{% endif %}</p>
+{% endfor %}
+{% endblock %}

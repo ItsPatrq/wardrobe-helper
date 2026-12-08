@@ -1,5 +1,6 @@
 """Database tables and shared vocabularies."""
 
+import re
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Optional
@@ -254,6 +255,15 @@ class PieceBase(FormModel):
     )
 
 
+class Decision(StrEnum):
+    """What the owner decided about buying a piece (kept on the shared base piece)."""
+
+    NONE = ""  # undecided
+    WANT = "want"  # on the buy list
+    BOUGHT = "bought"
+    SKIP = "skip"  # not interested
+
+
 class InspirationPiece(PieceBase, table=True):
     """One garment, shoe or accessory identified in an inspiration photo."""
 
@@ -263,6 +273,7 @@ class InspirationPiece(PieceBase, table=True):
     sources_checked: str = ""  # comma separated shops the last product search covered
     searched_with: str = ""  # mode of the last product search: "quick" or "thorough"
     rejected_urls: str = ""  # offers the owner turned down (one per line); never offered again
+    decision: Decision = Decision.NONE  # buy list choice; read through ``base``
     # A piece identical to one in another look reuses that piece's offers instead of being
     # searched again (a white tank top is searched once, however many looks wear it).
     same_as_id: int | None = Field(
@@ -353,6 +364,9 @@ class Match(StrEnum):
     BUDGET = "budget"  # the cheapest acceptable lookalike
     SECOND_HAND = "second-hand"  # used / marketplace listing
 
+
+SIZED_CATEGORIES = (Category.TOP, Category.BOTTOM, Category.OUTERWEAR, Category.SHOES)
+BLOCKED_ERROR = re.compile(r"\b(401|403|429)\b|forbidden|blocks automatic", re.I)
 
 NEW_MATCHES = (Match.EXACT, Match.SIMILAR, Match.BUDGET)
 ALTERNATIVE_MATCHES = (Match.SIMILAR, Match.BUDGET, Match.SECOND_HAND)
@@ -459,13 +473,33 @@ class Product(SQLModel, table=True):
 
     @property
     def own_low_30d(self) -> float | None:
-        """Lowest price this app saw in the 30 days before the latest check."""
-        if len(self.history) < 2:
+        """Lowest price this app read from the shop page in the 30 days before the latest
+        page read. Prices reported by an AI search are not evidence and do not count."""
+        read = [p for p in self.history if p.verified]
+        if len(read) < 2:
             return None
-        latest = self.history[-1].checked_at
-        since = latest - timedelta(days=30)
-        earlier = [p.price for p in self.history[:-1] if p.checked_at >= since]
+        since = read[-1].checked_at - timedelta(days=30)
+        earlier = [p.price for p in read[:-1] if p.checked_at >= since]
         return min(earlier) if earlier else None
+
+    @property
+    def promo_reference(self) -> tuple[float, str] | None:
+        """The 30-day lowest price a discount is judged by, and who says so."""
+        if self.lowest_30d is not None:
+            return self.lowest_30d, "stated by the shop"
+        if (own := self.own_low_30d) is not None:
+            return own, "seen by this app on the shop page"
+        return None
+
+    @property
+    def size_matters(self) -> bool:
+        """Clothes and shoes come in sizes; accessories, bags and gadgets mostly do not."""
+        return self.piece is None or self.piece.base.category in SIZED_CATEGORIES
+
+    @property
+    def blocked(self) -> bool:
+        """The shop refuses automatic price checks (the page answers 401/403/429)."""
+        return bool(BLOCKED_ERROR.search(self.last_error))
 
     @property
     def promo(self) -> str:
@@ -476,11 +510,9 @@ class Product(SQLModel, table=True):
         discount, but not below the 30-day lowest. "" when there is no discount or no
         30-day reference to judge it by.
         """
-        if not self.price:
+        if not self.price or (found := self.promo_reference) is None:
             return ""
-        reference = self.lowest_30d if self.lowest_30d is not None else self.own_low_30d
-        if reference is None:
-            return ""
+        reference = found[0]
         if self.price < reference * 0.995:
             return "real"
         return "inflated" if self.discount_percent else ""
@@ -506,6 +538,7 @@ class PricePoint(SQLModel, table=True):
     regular_price: float | None = None
     lowest_30d: float | None = None
     currency: str = ""
+    verified: bool = False  # read from the shop page (not reported by an AI search)
     checked_at: datetime = Field(default_factory=utcnow)
 
     product: Product = Relationship(back_populates="history")
@@ -626,3 +659,22 @@ class ChatMessage(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
     conversation: Conversation = Relationship(back_populates="messages")
+
+
+class JobRecord(SQLModel, table=True):
+    """A search or look breakdown, kept in the database so every app process (the web
+    server, the CLI, scripts) sees the others' work and can ask to cancel it."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    pid: int = 0  # process running it
+    kind: str = ""
+    title: str = ""
+    href: str = ""
+    inspiration_id: int | None = None
+    piece_id: int | None = None
+    stage: str = "waiting"
+    started: float = 0.0  # unix time
+    finished: float | None = None
+    error: str = ""
+    cancel_requested: bool = False
+    used_five_hour: float | None = None  # % of the 5-hour limit the job used

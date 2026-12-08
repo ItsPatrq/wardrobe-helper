@@ -32,7 +32,11 @@ def current_deals(session: Session, limit: int | None = None) -> list[Product]:
     query = (
         select(Product)
         # 0.995: discounts that round to 0% are not deals
-        .where(col(Product.tracked), col(Product.price) < reference * 0.995)
+        .where(
+            col(Product.tracked),
+            Product.photo_rejection == "",
+            col(Product.price) < reference * 0.995,
+        )
         .order_by(Product.price / reference)
         .limit(limit)
     )

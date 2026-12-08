@@ -9,7 +9,7 @@
 {% if path %}<img class="thumb" src="/media/{{ path|thumb if small else path }}" alt="{{ alt }}" loading="lazy">{% else %}<div class="thumb"></div>{% endif %}
 {% endmacro %}
 
-{% macro money(value, currency) %}{% if value is not none %}{{ '%.2f'|format(value) }} {{ currency }}{% else %}—{% endif %}{% endmacro %}
+{% macro money(value, currency) %}{{ value|money(currency) }}{% endmacro %}
 
 {% macro error_banner(error, prefix='') %}
 {% if error %}<p class="card error">{{ prefix }}{{ error }}</p>{% endif %}
@@ -30,16 +30,23 @@
 </div>
 {% endmacro %}
 
-{% macro product_price(p) %}{{ money(p.price, p.currency) }}{% if p.discount_percent %} <span class="price-drop{{ ' inflated' if p.promo == 'inflated' }}">−{{ p.discount_percent }}%</span>{% endif %}{{ promo_badge(p) }}{% endmacro %}
+{# A shown discount that is not below the 30-day lowest gets no "−x%": the 30-day
+   lowest is shown instead, so a raised "regular" price cannot pass as a sale. #}
+{% macro product_price(p) %}{{ money(p.price, p.currency) }}{% if p.promo == 'inflated' %}{% set ref = p.promo_reference %} <span class="thirty-day" title="Shown as {{ p.discount_percent }}% off, but the lowest price of the 30 days before was {{ money(ref[0], p.currency) }} ({{ ref[1] }}): not a real discount">30-day low {{ money(ref[0], p.currency) }}</span>{% elif p.discount_percent %} <span class="price-drop">−{{ p.discount_percent }}%</span>{% endif %}{{ promo_badge(p) }}{% endmacro %}
 
-{% macro promo_badge(p) %}{% if p.promo == 'real' %} <span class="promo real" title="Below the lowest price of the last 30 days{% if p.lowest_30d is not none %} ({{ '%.2f'|format(p.lowest_30d) }} {{ p.currency }}, stated by the shop){% endif %}">real deal</span>{% elif p.promo == 'inflated' %} <span class="promo inflated" title="Not below the lowest price of the last 30 days{% if p.lowest_30d is not none %} ({{ '%.2f'|format(p.lowest_30d) }} {{ p.currency }}){% endif %}: the 'regular' price was raised">not a real discount</span>{% endif %}{% endmacro %}
+{% macro promo_badge(p) %}{% if p.promo == 'real' %}{% set ref = p.promo_reference %} <span class="promo real" title="Below the lowest price of the 30 days before ({{ money(ref[0], p.currency) }}, {{ ref[1] }})">real deal</span>{% endif %}{% endmacro %}
+
+{# Whether the owner's size is in stock: shown first, it decides most purchases. #}
+{% macro size_badge(p) %}{% if p.in_my_size is none and not p.size_matters %}{% elif p.in_my_size is true %}<span class="badge size-ok" title="Your size is in stock">✓ your size</span>{% elif p.in_my_size is false %}<span class="badge size-no" title="Not in your size">✗ not your size</span>{% else %}<span class="badge size-unknown" title="The shop did not say whether your size is in stock">size?</span>{% endif %}{% endmacro %}
+
+{% macro check_flag(p) %}{% if p.verified %}<span class="ok" title="Price read from the shop page">✓ price checked</span>{% elif p.blocked %}<span class="unsure" title="{{ p.shop }} blocks automatic checks: open the shop to confirm the price">shop blocks checks</span>{% else %}<span class="unsure" title="{{ p.last_error or 'Not checked on the shop page yet' }}">price not confirmed</span>{% endif %}{% endmacro %}
 
 {% macro product_card(p) %}
 <a class="card" href="/shopping/products/{{ p.id }}">
   {{ product_photo(p) }}
   <strong>{{ p.title or p.url }}</strong>
   <div>{{ product_price(p) }}</div>
-  <div class="muted">{{ p.shop }}</div>
+  <div class="muted small">{{ p.shop }} · {{ size_badge(p) }}</div>
 </a>
 {% endmacro %}
 
@@ -81,11 +88,12 @@
 {% endmacro %}
 
 {% macro offer_card(p, cheapest=false, cheapest_label='Cheapest', spotlight=false) %}
-<div class="offer-wrap">
+<div class="offer-wrap" data-size="{{ 'yes' if p.in_my_size is true else ('no' if p.in_my_size is false else 'unknown') }}" data-verified="{{ 'yes' if p.verified else 'no' }}" data-match="{{ p.match.value }}" data-deal="{{ 'yes' if p.promo == 'real' else 'no' }}">
 <form class="reject" method="post" action="/shopping/products/{{ p.id }}/reject"><button class="icon" title="Not like the photo — remove it and never suggest it again" aria-label="Not like the photo: remove this offer">✕</button></form>
 <a class="offer{{ ' spotlight' if spotlight }}" href="/shopping/products/{{ p.id }}" title="{{ p.note }}">
   <div class="offer-media">
     {{ product_photo(p) }}
+    <div class="offer-size">{{ size_badge(p) }}</div>
     <div class="offer-tags">
       {% if cheapest %}<span class="badge cheapest">{{ cheapest_label }}</span>{% endif %}
       {% if p.match == Match.BUDGET %}<span class="badge budget">cheaper lookalike</span>{% elif p.match == Match.SECOND_HAND %}<span class="badge second-hand">second-hand</span>{% endif %}
@@ -98,8 +106,8 @@
     <span class="meta">{{ p.shop }} · {% if p.shipping_cost is none %}+ shipment{% elif p.shipping_cost == 0 %}free delivery{% else %}+ {{ '%.2f'|format(p.shipping_cost) }} {{ p.currency }} delivery{% endif %}</span>
     {% if p.pack_size > 1 and p.unit_price is not none %}<span class="meta">{{ p.pack_size }} pcs · {{ '%.2f'|format(p.unit_price) }} {{ p.currency }} each</span>{% endif %}
     <span class="flags">
-      <span class="{{ 'ok' if p.verified else 'unsure' }}" title="{{ 'Price read from the shop page' if p.verified else 'The shop blocks automatic checks; open it to confirm' }}">{{ '✓ price checked on the shop page' if p.verified else 'price not confirmed' }}</span>
-      {% if p.in_my_size is true %}<span class="ok">✓ your size in stock</span>{% elif p.in_my_size is false %}<span class="no">✗ not in your size</span>{% endif %}
+      {{ check_flag(p) }}
+      {% if p.match == Match.SECOND_HAND %}<span title="Second-hand listings sell fast; this one was found {{ p.created_at|days_ago }} and last checked {{ p.last_checked|days_ago or 'never' }}">found {{ p.created_at|days_ago }}</span>{% endif %}
       {% if p.wrong_gender %}<span class="no">{{ p.gender.value }}'s · not your section</span>{% elif p.gender %}<span>{{ p.gender.value if p.gender == Gender.UNISEX else p.gender.value ~ "'s" }}</span>{% endif %}
     </span>
     {% if p.note %}<span class="why">{{ p.note }}</span>{% endif %}
@@ -109,24 +117,29 @@
 {% endmacro %}
 
 {# A search button with a choice of how hard to search. #}
-{% macro search_menu(action, label, primary=true) %}
+{% macro search_menu(action, label, primary=true, kind='search') %}
+{% if not ai_enabled() %}
+<button class="{{ '' if primary else 'secondary' }} small" disabled title="AI is not set up: set WARDROBE_AI_PROVIDER (claude-code or anthropic) and restart the app">{{ label }}</button>
+{% else %}
+{% set quick_cost = usage_estimate(kind ~ ' (quick)') %}{% set deep_cost = usage_estimate(kind ~ ' (thorough)') %}
 <div class="split{{ ' primary' if primary else '' }}">
   <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="{{ '' if primary else 'secondary' }} small" title="Comparison sites, marketplaces and your favourite shops, on a cheaper model">{{ label }}</button></form>
   <details class="split-more">
     <summary class="button {{ '' if primary else 'secondary' }} small" aria-label="More search options">▾</summary>
     <div class="menu">
-      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="menu-item"><strong>Quick search</strong><span>Comparison sites, marketplaces and your favourite shops. Cheap.</span></button></form>
-      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="thorough"><button class="menu-item"><strong>Thorough search</strong><span>Every shop, every name for it, both languages, the exact model. Several times the usage.</span></button></form>
+      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="menu-item"><strong>Quick search</strong><span>Comparison sites, marketplaces and your favourite shops. Cheap.{% if quick_cost %} Usually ≈ {{ quick_cost }}% of the 5-hour limit.{% endif %}</span></button></form>
+      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="thorough"><button class="menu-item"><strong>Thorough search</strong><span>Every shop, every name for it, both languages, the exact model. {% if deep_cost %}Usually ≈ {{ deep_cost }}% of the 5-hour limit.{% else %}Several times the usage.{% endif %}</span></button></form>
     </div>
   </details>
 </div>
+{% endif %}
 {% endmacro %}
 
 {# A running search, with a cancel button. #}
 {% macro job_bar(job) %}
-<div class="jobbar" hx-get="/searches/{{ job.id }}/bar" hx-trigger="every 4s" hx-swap="outerHTML">
+<div class="jobbar{{ ' paused' if job.paused }}" hx-get="/searches/{{ job.id }}/bar" hx-trigger="every 4s" hx-swap="outerHTML">
   <span class="spinner"></span>
-  <span><strong>{{ job.kind|capitalize }}</strong> · {{ job.stage }} · {{ job.seconds // 60 }}:{{ '%02d'|format(job.seconds % 60) }}</span>
+  <span><strong>{{ job.kind|capitalize }}</strong> · {{ job.stage }} · {{ job.seconds // 60 }}:{{ '%02d'|format(job.seconds % 60) }}{% if job.external %} · <span class="muted" title="Started outside the web app (CLI or a script)">another process</span>{% endif %}</span>
   <span class="spacer"></span>
   <form method="post" action="/searches/{{ job.id }}/cancel"><button class="ghost small">Cancel</button></form>
 </div>
@@ -161,4 +174,14 @@
 {% elif insp.unsearched %}<span class="badge unsearched" title="Some pieces have not been searched in shops yet">{{ insp.unsearched }} not searched</span>
 {% elif insp.pieces|selectattr('base.products')|list %}<span class="badge done" title="Every piece was searched in shops; offers are below">offers found</span>
 {% else %}<span class="badge" title="Every piece was searched, nothing matched">no offers</span>{% endif %}
+{% endmacro %}
+
+{# Want / bought / skip for a piece; pressing the chosen one again undoes it. #}
+{% macro decision_buttons(piece) %}
+{% set current = piece.base.decision.value %}
+<div class="decisions" role="group" aria-label="Decision for {{ piece.name }}">
+  {% for value, label, hint in [('want', 'Want', 'Put it on the buy list'), ('bought', 'Bought', 'Bought it: stop checking prices'), ('skip', 'Skip', 'Not interested: hide it from the buy list')] %}
+  <form method="post" action="/buy/pieces/{{ piece.id }}/decision"><input type="hidden" name="decision" value="{{ value }}"><button class="chip decision {{ value }}{{ ' active' if current == value }}" title="{{ 'Undo' if current == value else hint }}" aria-pressed="{{ 'true' if current == value else 'false' }}">{{ label }}</button></form>
+  {% endfor %}
+</div>
 {% endmacro %}

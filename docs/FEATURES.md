@@ -152,7 +152,38 @@ search, the shop page's schema.org audience, or words like "damski" / "men's" in
 title or link). Offers from the other section are flagged "not your section", drop to
 the end and never count as the cheapest.
 
+## Buy list — `/buy`
+
+- One row per piece of every look (a piece shared by several looks appears once), with
+  the one offer worth buying. Offers are ranked on price adjusted for confidence:
+  unknown size (clothes and shoes only) ×1.25, price not read from the shop page ×1.10,
+  real deal ×0.90, the original item ×0.95. Offers out of the owner's size never win.
+- Want / Bought / Skip per piece (pressing the chosen one again undoes it). Bought stops
+  price checks for the piece's offers. Totals for the "want" list and for everything shown.
+- Group by look or by category; "my size confirmed only" filter.
+- `/buy/unfound`: searched pieces without a single offer, grouped by category, with a
+  bulk deep search. The chosen pieces are searched one after another (a queue), with a
+  usage estimate from past searches of the same kind.
+
 ## Shopping and price tracking — `/shopping`
+
+- The Prices page filters tracked offers (real deals, any markdown, my size, price
+  checked, category, look, shop, text) and sorts them (newest, cheapest, biggest
+  discount, recently checked), 50 per page. Offers the photo check turned down are
+  hidden (and not price-checked) unless asked for.
+- Shops that block automatic checks (401/403/429) are grouped by domain in one note
+  instead of an error per offer; offers say "shop blocks checks".
+- A "real deal" is judged against the shop's stated 30-day lowest (EU Omnibus), or
+  against prices this app read on the shop page in the 30 days before. A price reported
+  by an AI search is never history: price points record whether they were read from
+  the page. A shown discount that is not below the 30-day lowest shows that lowest
+  instead of a percentage.
+- Price chart on the product page: page reads and search reports marked differently,
+  the 30-day lowest drawn as a dashed line.
+- Automatic checks only fetch what is due; second-hand listings are due three times as
+  often, and their cards say when they were found.
+- Sizes named in a listing's title or note ("rozm. M", "W32 L32", "rozmiar 41") are
+  compared with My sizes to mark the offer in or out of the owner's size.
 
 - For each piece, "Where to buy" opens search links for shops in the configured country.
   Built-in shops cover PL, DE, GB and US, and Google Shopping works everywhere.
@@ -214,7 +245,32 @@ the end and never count as the cheapest.
 ## Dashboard — `/`
 
 - Counts of items, outfits, inspirations and lookbook photos.
-- Best current deals and items never worn.
+- Best current deals (real deals first; raised "regular" prices left out) and items never
+  worn.
+- With an empty wardrobe, a short onboarding explains what adding clothes unlocks; the
+  "More" menu marks Outfits, Lookbook and Selling as needing clothes, and looks hide
+  "Recreate with my clothes".
+
+## Navigation and running searches
+
+- Main sections: Looks, Buy list, Prices, Wardrobe; Outfits, Lookbook, Selling, Stylist
+  and My sizes sit under "More".
+- Without an AI provider, every page says so with the setting to change, and search
+  buttons are shown disabled with the reason.
+- Searches are recorded in the database (`JobRecord`): searches started from the CLI or
+  a script appear on the Searches page, can be cancelled from there (the other process
+  stops within seconds), and jobs of a process that died end as "interrupted".
+- When the Claude usage limit is reached, a search pauses ("paused: usage limit
+  reached, resumes at 17:41") and continues after the reset instead of failing. A reset
+  more than six hours away (the weekly limit) still fails the search.
+- The search menu shows how much of the 5-hour limit a quick or thorough search usually
+  takes, from the median of past searches.
+- Looks list filters (with a real deal, pieces not found, not searched, not analysed,
+  running or failed) and sorting (newest, oldest, cheapest to recreate).
+- Look page: "Best buy per piece" summary at the top with decisions; offer filters (my
+  size, price checked, real deals, second-hand) remembered in the browser; less-used
+  actions (find it yourself, track a link, edit) behind one "More" toggle per piece.
+- Prices are formatted for the language: "1 234,56 zł" with `WARDROBE_LANGUAGE=pl`.
 
 ## Platform
 

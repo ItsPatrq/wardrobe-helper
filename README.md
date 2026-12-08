@@ -12,8 +12,11 @@ A self-hosted personal wardrobe assistant for people who find clothes hard.
   pieces (cap, tee, trousers, shoes…), names them the way shops do, crops them out,
   writes search queries in English and your language, and shows similar items you
   already own.
-- **Shopping** — for every piece: search links for shops in your country, AI web search
-  for concrete products, and price tracking with history, sale detection and deals.
+- **Buy list** — the one offer worth buying for every piece, weighing price, your size,
+  a confirmed price and genuine discounts; mark pieces want / bought / skip.
+- **Prices** — for every piece: search links for shops in your country, AI web search
+  for concrete products, and price tracking with history, filters and real-deal
+  detection (EU 30-day lowest price).
 - **Outfits** — build outfits from what you own with a head-to-toe flat-lay preview,
   explainable style checks (colour balance, formality, season, patterns), rule-based
   and AI suggestions, and "recreate this inspiration with my clothes".

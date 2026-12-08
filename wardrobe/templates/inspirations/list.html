@@ -7,7 +7,6 @@
 <h1>Shop the look</h1>
 <p class="muted">Paste a post or upload a photo. Every piece is identified and searched in shops — exact item, alternatives, the cheapest options and second-hand.</p>
 {{ error_banner(error) }}
-{% if not ai_enabled() %}<p class="banner">AI is off (set <code>WARDROBE_AI_PROVIDER=anthropic</code> and an API key). Photos are saved; pieces can be added by hand.</p>{% endif %}
 
 <div class="import">
   <form class="card stack" method="post" action="/inspirations/import">
@@ -26,7 +25,7 @@
   </form>
 </div>
 
-{% set pending = inspirations|selectattr('needs_shopping')|list %}
+{% set pending = every|selectattr('needs_shopping')|list %}
 {% if ai_enabled() and pending %}
 <form class="banner spread" method="post" action="/inspirations/shop-all">
   <input type="hidden" name="source" value="{{ source }}">
@@ -41,7 +40,24 @@
 </div>
 {% endif %}
 
-<div class="grid" style="margin-top: 1.25rem">
+<form class="filters" method="get" action="/inspirations" style="margin-top: 1.25rem">
+  {% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}
+  <div class="chips" role="group" aria-label="Show looks">
+    {% set base = '?source=' ~ (source|urlencode) ~ '&' if source else '?' %}
+    <a class="chip{{ ' active' if not show }}" href="{{ base }}sort={{ sort }}">All <span class="muted">{{ every|length }}</span></a>
+    {% for key, label in [('deal', 'With a real deal'), ('missing', 'Pieces not found'), ('unsearched', 'Not searched'), ('unanalysed', 'Not analysed'), ('working', 'Running or failed')] %}
+    {% if counts[key] or show == key %}<a class="chip{{ ' active' if show == key }}" href="{{ base }}show={{ key }}&sort={{ sort }}">{{ label }} <span class="muted">{{ counts[key] }}</span></a>{% endif %}
+    {% endfor %}
+  </div>
+  <span class="spacer"></span>
+  <input type="hidden" name="show" value="{{ show }}">
+  <label class="small">Sort <select name="sort" onchange="this.form.submit()">
+    {% for key, label in [('newest', 'Newest'), ('oldest', 'Oldest'), ('cheapest', 'Cheapest to recreate')] %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>{% endfor %}
+  </select></label>
+  <noscript><button class="small">Apply</button></noscript>
+</form>
+
+<div class="grid" style="margin-top: 1rem">
   {% for insp in inspirations %}
   {% set total = totals[insp.id] %}
   <a class="card look-card" href="/inspirations/{{ insp.id }}">
@@ -53,7 +69,7 @@
     </div>
   </a>
   {% else %}
-  <p class="muted">No looks yet — paste your first link above.</p>
+  <p class="muted">{% if show %}No look matches. <a href="/inspirations">Show all</a>{% else %}No looks yet — paste your first link above.{% endif %}</p>
   {% endfor %}
 </div>
 {% endblock %}

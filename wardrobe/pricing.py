@@ -17,10 +17,10 @@ from urllib.parse import urlparse
 
 import httpx
 from bs4 import BeautifulSoup
-from sqlmodel import Session, col, func, select
+from sqlmodel import Session, col, select
 
 from wardrobe.config import get_settings
-from wardrobe.models import PricePoint, Product, utcnow
+from wardrobe.models import Match, PricePoint, Product, utcnow
 from wardrobe.profile import guess_gender
 
 USER_AGENT = (
@@ -225,7 +225,10 @@ def shop_name(url: str) -> str:
     return (urlparse(url).hostname or "").removeprefix("www.")
 
 
-def record_price(session: Session, product: Product, info: PriceInfo) -> None:
+def record_price(
+    session: Session, product: Product, info: PriceInfo, verified: bool = False
+) -> None:
+    """Store a price reading; ``verified`` when it was read from the shop's own page."""
     product.title = product.title or (info.title or "").strip()
     product.image_url = product.image_url or info.image_url
     if not product.gender:
@@ -246,9 +249,24 @@ def record_price(session: Session, product: Product, info: PriceInfo) -> None:
             regular_price=info.regular_price,
             lowest_30d=info.lowest_30d,
             currency=product.currency,
+            verified=verified,
         )
     )
+    if product.in_my_size is None:
+        product.in_my_size = size_from_text(session, product)
     session.add(product)
+
+
+def size_from_text(session: Session, product: Product) -> bool | None:
+    """Whether the sizes named in the offer's title or note include the owner's."""
+    from wardrobe.models import BodyProfile, Category
+    from wardrobe.sizes import fits
+
+    profile = session.get(BodyProfile, 1)
+    if profile is None:
+        return None
+    category = product.piece.base.category if product.piece else Category.OTHER
+    return fits(f"{product.title} {product.note}", category, profile)
 
 
 def http_client(user_agent: str = USER_AGENT) -> httpx.Client:
@@ -303,23 +321,38 @@ def refresh(
             continue
         if product.price is not None and result.price < product.price:
             dropped.append(product)
-        record_price(session, product, result)
+        record_price(session, product, result, verified=True)
         product.verified = True
     session.commit()
     return dropped
 
 
+TRACKED = (col(Product.tracked), Product.photo_rejection == "")
+SECOND_HAND_SHARE = 1 / 3  # listings sell fast: checked three times as often
+
+
 def refresh_all(session: Session) -> list[Product]:
-    return refresh(session, session.exec(select(Product).where(col(Product.tracked))).all())
+    """Check every tracked price (offers the photo check turned down are skipped)."""
+    return refresh(session, session.exec(select(Product).where(*TRACKED)).all())
+
+
+def due_products(session: Session, hours: float) -> list[Product]:
+    """Tracked products last checked longer ago than ``hours`` (second-hand listings:
+    a third of that), or never."""
+    now = utcnow()
+
+    def due(product: Product) -> bool:
+        if product.last_checked is None:
+            return True
+        share = SECOND_HAND_SHARE if product.match == Match.SECOND_HAND else 1
+        return now - product.last_checked > timedelta(hours=hours * share)
+
+    return [p for p in session.exec(select(Product).where(*TRACKED)) if due(p)]
 
 
 def check_due(session: Session, hours: float) -> bool:
-    """Tracked prices were last checked longer ago than ``hours`` (or never)."""
-    tracked = select(func.max(Product.last_checked)).where(col(Product.tracked))
-    last = session.exec(tracked).one()
-    if session.exec(select(Product.id).where(col(Product.tracked)).limit(1)).first() is None:
-        return False
-    return last is None or utcnow() - last > timedelta(hours=hours)
+    """Some tracked price is due for a check (see ``due_products``)."""
+    return bool(due_products(session, hours))
 
 
 def check_prices_if_due(hours: float) -> list[Product]:
@@ -327,14 +360,12 @@ def check_prices_if_due(hours: float) -> list[Product]:
     from wardrobe.db import get_engine
 
     with Session(get_engine()) as session:
-        if not check_due(session, hours):
+        due = due_products(session, hours)
+        if not due:
             return []
-        before = {p.id: p.promo for p in session.exec(select(Product).where(col(Product.tracked)))}
-        dropped = refresh_all(session)
-        fresh = [
-            p for p in session.exec(select(Product).where(col(Product.tracked)))
-            if p.promo == "real" and before.get(p.id) != "real"
-        ]  # fmt: skip
+        before = {p.id: p.promo for p in due}
+        dropped = refresh(session, due)
+        fresh = [p for p in due if p in session and p.promo == "real" and before[p.id] != "real"]
         for p in dropped:
             logger.info("Price drop: %s — %s %s (%s)", p.title, p.price, p.currency, p.url)
         for p in fresh:

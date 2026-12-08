@@ -90,7 +90,7 @@ def test_found_prices_are_checked_on_the_page(client, session, piece, monkeypatc
     page = client.get(f"/inspirations/{piece.inspiration_id}").text
     # a quick search must cover comparison sites, marketplaces and deals; Street-Zone is extra
     assert "Searched 2 of" in page and "not covered:" in page and "Pepper" in page
-    assert "price checked on the shop page" in page and "price not confirmed" in page
+    assert "✓ price checked" in page and "shop blocks checks" in page
     assert "3 pcs · 67.67 PLN each" in page
 
 
@@ -229,3 +229,6 @@ def test_price_check_reads_the_stated_gender():
 class FakeSession:
     def add(self, obj):
         pass
+
+    def get(self, model, key):
+        return None

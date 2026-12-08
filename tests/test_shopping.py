@@ -7,7 +7,7 @@ from sqlmodel import select
 from tests.helpers import FakeAI
 from wardrobe import ai, config, pricing
 from wardrobe.models import Category, Inspiration, InspirationPiece, PricePoint, Product
-from wardrobe.pricing import parse_price_page, to_number
+from wardrobe.pricing import PriceInfo, parse_price_page, to_number
 from wardrobe.shopping import ProductCandidate, ProductSearch
 from wardrobe.shops import shop_links, shops_for
 
@@ -321,7 +321,7 @@ def track(session, html) -> Product:
     product = Product(url="https://shop.example/tee", tracked=True)
     session.add(product)
     session.commit()
-    pricing.record_price(session, product, parse_price_page(html))
+    pricing.record_price(session, product, parse_price_page(html), verified=True)
     session.commit()
     return product
 
@@ -346,6 +346,18 @@ def test_without_a_stated_30_day_lowest_own_history_decides(session, shop_server
     shop_server["https://shop.example/tee"] = "379.00"
     pricing.refresh(session, [product])
     assert (product.own_low_30d, product.promo) == (449.99, "real")
+
+
+def test_a_price_reported_by_a_search_is_not_history(session, shop_server):
+    """An AI search's price is not evidence: a lower page price is not a 'real deal'."""
+    product = Product(url="https://shop.example/tee", tracked=True)
+    session.add(product)
+    session.commit()
+    pricing.record_price(session, product, PriceInfo(732.53, "PLN"))  # what the search said
+    session.commit()
+    shop_server["https://shop.example/tee"] = "579.00"
+    pricing.refresh(session, [product])
+    assert (product.price, product.own_low_30d, product.promo) == (579.0, None, "")
 
 
 def test_automatic_checks_run_only_when_due(client, session, shop_server, monkeypatch):

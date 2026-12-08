@@ -42,7 +42,8 @@ def init_db() -> None:
     with engine.connect() as connection:
         current = connection.execute(text("PRAGMA user_version")).scalar()
     if current != fingerprint:
-        add_missing_columns(engine)
+        added = add_missing_columns(engine)
+        backfill(engine, added)
         with engine.begin() as connection:
             connection.execute(text(f"PRAGMA user_version = {fingerprint}"))
     drop_unique_product_url(engine)
@@ -87,11 +88,13 @@ def schema_fingerprint() -> int:
     return zlib.crc32("\n".join(names).encode()) & 0x7FFFFFFF
 
 
-def add_missing_columns(engine: Engine) -> None:
-    """Minimal forward migration: add columns that new versions introduced.
+def add_missing_columns(engine: Engine) -> set[str]:
+    """Minimal forward migration: add columns that new versions introduced; return them
+    as "table.column".
 
     New columns must be nullable or have a server-side default to be added this way.
     """
+    added = set()
     existing = inspect(engine)
     with engine.begin() as connection:
         for table in SQLModel.metadata.sorted_tables:
@@ -104,6 +107,21 @@ def add_missing_columns(engine: Engine) -> None:
                 connection.execute(
                     text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}{clause}')
                 )
+                added.add(f"{table.name}.{column.name}")
+    return added
+
+
+def backfill(engine: Engine, added: set[str]) -> None:
+    """Fill new columns of existing rows where their value can be worked out."""
+    if "pricepoint.verified" in added:
+        # Only a product's first price can come from a search; later ones were page reads.
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE pricepoint SET verified = 1 WHERE id NOT IN "
+                    "(SELECT MIN(id) FROM pricepoint GROUP BY product_id)"
+                )
+            )
 
 
 @contextmanager

@@ -10,6 +10,7 @@ from wardrobe import look, pricing
 from wardrobe.config import get_settings
 from wardrobe.db import init_db
 from wardrobe.routers import (
+    buy,
     home,
     inspirations,
     lookbook,
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(wardrobe.router)
     app.include_router(inspirations.router)
     app.include_router(shopping.router)
+    app.include_router(buy.router)
     app.include_router(outfits.router)
     app.include_router(lookbook.router)
     app.include_router(selling.router)

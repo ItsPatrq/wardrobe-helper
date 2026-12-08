@@ -8,16 +8,19 @@ CLI. AI calls for the pieces run in parallel; all database writes stay on one th
 """
 
 import logging
+import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from sqlmodel import Session, col, select
 
 from wardrobe import ai as ai_module
-from wardrobe import jobs, transcribe
-from wardrobe.ai import AI, AIError, SearchCancelled
+from wardrobe import jobs, limits, transcribe
+from wardrobe.ai import AI, AIError, LimitReached, SearchCancelled
 from wardrobe.config import get_settings
 from wardrobe.db import get_engine
 from wardrobe.inspirations import analyze
@@ -53,7 +56,7 @@ def set_status(session: Session, inspiration: Inspiration, status: LookStatus, d
     session.add(inspiration)
     session.commit()
     if job := jobs.get(jobs.CURRENT_JOB.get() or 0):
-        job.stage = detail or STAGES.get(status, status.value)
+        jobs.set_stage(job, detail or STAGES.get(status, status.value))
 
 
 STAGES = {
@@ -164,7 +167,17 @@ def process_one(
             add_transcript(session, inspiration)
             old_products = [p.id for piece in inspiration.pieces for p in piece.products]
             set_status(session, inspiration, LookStatus.ANALYSING, "Identifying every piece")
-            analyze(session, inspiration, ai)
+            while True:
+                try:
+                    analyze(session, inspiration, ai)
+                    break
+                except LimitReached as exc:
+                    job = jobs.get(jobs.CURRENT_JOB.get() or 0)
+                    if job is None or not pause_for_limit(job, str(exc)):
+                        raise
+                    set_status(
+                        session, inspiration, LookStatus.ANALYSING, "Identifying every piece"
+                    )
         errors = shop_pieces(session, inspiration, ai, mode) if shop and inspiration.pieces else []
         if jobs.cancelled():
             raise SearchCancelled()
@@ -269,15 +282,89 @@ def search_piece(job_id: int, piece_id: int, kind: str, mode_name: str) -> None:
             piece = session.get(InspirationPiece, piece_id)
             if piece is None:
                 return
-            job.stage = "searching shops"
-            try:
-                PIECE_SEARCHES[kind](session, piece, ai, mode)
-            except SearchCancelled:
-                pass
-            except AIError as exc:
-                job.error = str(exc)[:300]
+            while True:
+                jobs.set_stage(job, "searching shops")
+                try:
+                    PIECE_SEARCHES[kind](session, piece, ai, mode)
+                except SearchCancelled:
+                    pass
+                except LimitReached as exc:
+                    if pause_for_limit(job, str(exc)):
+                        continue  # the window was reset: search again
+                    job.error = str(exc)[:300]
+                except AIError as exc:
+                    job.error = str(exc)[:300]
+                break
 
     jobs.run_as(job, run)
+
+
+def start_queue(pieces: list[InspirationPiece], kind: str, mode_name: str) -> threading.Thread:
+    """Search these pieces one after another in the background (a queue of jobs).
+
+    Every piece is listed (and cancellable) at once; a usage limit pauses the queue
+    until the window resets instead of failing the remaining pieces.
+    """
+    queued = []
+    for piece in pieces:
+        if job := start_piece_search(piece, kind, mode_name):
+            jobs.set_stage(job, "queued")
+            queued.append((job.id, piece.id))
+
+    def run() -> None:
+        for job_id, piece_id in queued:
+            search_piece(job_id, piece_id, kind, mode_name)
+
+    thread = threading.Thread(target=run, name="search-queue", daemon=True)
+    thread.start()
+    return thread
+
+
+MAX_PAUSE_SECONDS = 6 * 3600  # longer than a 5-hour window: the weekly limit, give up
+PAUSE_POLL_SECONDS = 5
+RESET_TIME = re.compile(r"resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", re.I)
+
+
+def limit_resets_at(message: str, now: float | None = None) -> float:
+    """When the usage limit that stopped a search resets (unix time).
+
+    Claude Code's latest reading says it; otherwise the error text ("resets 5:40pm");
+    otherwise half an hour from now.
+    """
+    now = time.time() if now is None else now
+    reset = limits.latest().get("five_hour_resets") or 0
+    if reset > now:
+        return reset
+    if found := RESET_TIME.search(message):
+        hour, minute = int(found.group(1)), int(found.group(2) or 0)
+        if (found.group(3) or "").lower() == "pm" and hour < 12:
+            hour += 12
+        elif (found.group(3) or "").lower() == "am" and hour == 12:
+            hour = 0
+        at = datetime.fromtimestamp(now).replace(hour=hour % 24, minute=minute, second=0)
+        if at.timestamp() <= now:
+            at += timedelta(days=1)
+        return at.timestamp()
+    return now + 1800
+
+
+def pause_for_limit(job: jobs.Job, message: str) -> bool:
+    """Wait until the usage window resets, showing it on the job; False when cancelled
+    meanwhile or when the reset is too far away (then the job fails as before)."""
+    resume_at = limit_resets_at(message) + 60  # a minute of slack after the reset
+    if resume_at - time.time() > MAX_PAUSE_SECONDS:
+        return False
+    label = datetime.fromtimestamp(resume_at).strftime("%H:%M")
+    jobs.set_stage(job, f"paused: usage limit reached, resumes at {label}")
+    while time.time() < resume_at:
+        if jobs.cancelled():
+            return False
+        _sleep(min(PAUSE_POLL_SECONDS, max(0.0, resume_at - time.time())))
+    return not jobs.cancelled()
+
+
+def _sleep(seconds: float) -> None:  # replaced in tests
+    time.sleep(seconds)
 
 
 def resume() -> threading.Thread | None:

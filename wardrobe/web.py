@@ -139,6 +139,111 @@ templates.env.globals.update(
 )
 
 
+CURRENCY_SYMBOLS = {"PLN": "zł", "EUR": "€", "USD": "$", "GBP": "£"}
+
+
+def format_money(value: float | None, currency: str = "") -> str:
+    """A price as people read it locally: "1 234,56 zł" in Polish, "1234.56 USD" otherwise."""
+    if value is None:
+        return "—"
+    if get_settings().language != "pl":
+        return f"{value:.2f} {currency}".strip()
+    whole, cents = f"{value:,.2f}".split(".")
+    number = f"{whole.replace(',', '\u00a0')},{cents}"
+    return f"{number}\u00a0{CURRENCY_SYMBOLS.get(currency, currency)}".strip()
+
+
+def wardrobe_count() -> int:
+    """Owned items (pages that need clothes to work from are hidden while it is 0)."""
+    from sqlalchemy import func
+    from sqlmodel import select
+
+    from wardrobe.db import get_engine
+    from wardrobe.models import Item, ItemStatus
+
+    with Session(get_engine()) as session:
+        return session.exec(
+            select(func.count()).select_from(Item).where(Item.status == ItemStatus.OWNED)
+        ).one()
+
+
+def best_offer(piece):
+    from wardrobe.buying import best_offer as best
+
+    return best(piece.base)
+
+
+def usage_estimate(kind: str):
+    from wardrobe import jobs
+
+    return jobs.estimate(kind)
+
+
+def days_ago(moment) -> str:
+    """ "today", "1 day ago", "12 days ago" """
+    from wardrobe.models import utcnow
+
+    if moment is None:
+        return ""
+    if moment.tzinfo is None:
+        moment = moment.astimezone()
+    days = (utcnow() - moment).days
+    return "today" if days < 1 else f"{days} day{'s' if days != 1 else ''} ago"
+
+
+def price_chart(product, width: int = 560, height: int = 180) -> dict | None:
+    """Points and guide lines for a product's price history chart (None below 2 points).
+
+    The 30-day lowest the discount is judged by is drawn as a dashed line: a "sale"
+    price above it is a raised regular price, visible at a glance.
+    """
+    history = list(product.history)
+    if len(history) < 2:
+        return None
+    reference = product.promo_reference
+    values = [p.price for p in history] + ([reference[0]] if reference else [])
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+    pad_x, pad_y = 8, 14
+    first, last = history[0].checked_at.timestamp(), history[-1].checked_at.timestamp()
+    duration = (last - first) or 1
+
+    def x(moment) -> float:
+        return round(pad_x + (moment.timestamp() - first) / duration * (width - 2 * pad_x), 1)
+
+    def y(price: float) -> float:
+        return round(height - pad_y - (price - low) / span * (height - 2 * pad_y), 1)
+
+    points = [
+        {"x": x(p.checked_at), "y": y(p.price), "price": p.price, "verified": p.verified,
+         "date": p.checked_at.strftime("%Y-%m-%d %H:%M")}
+        for p in history
+    ]  # fmt: skip
+    return {
+        "width": width,
+        "height": height,
+        "line": " ".join(f"{p['x']},{p['y']}" for p in points),
+        "points": points,
+        "reference": {"y": y(reference[0]), "price": reference[0], "source": reference[1]}
+        if reference
+        else None,
+        "low": low,
+        "high": high,
+        "low_y": y(low),
+        "high_y": y(high),
+    }
+
+
+templates.env.globals.update(
+    price_chart=price_chart,
+    wardrobe_count=wardrobe_count,
+    best_offer=best_offer,
+    usage_estimate=usage_estimate,
+)
+templates.env.filters["money"] = format_money
+templates.env.filters["days_ago"] = days_ago
+
+
 def link_items(text: str) -> Markup:
     """Escape text and turn "#12" item references into links to the wardrobe."""
     return Markup(re.sub(r"#(\d+)", r'<a href="/wardrobe/\1">#\1</a>', str(escape(text))))

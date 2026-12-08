@@ -1,47 +1,90 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner, product_card, product_price %}
-{% block title %}Shopping{% endblock %}
+{% from "_macros.html" import money, error_banner, product_card, product_price, size_badge, check_flag %}
+{% block title %}Prices{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
-<div class="row" style="justify-content: space-between">
-  <h1>Shopping &amp; prices</h1>
-  <form method="post" action="/shopping/refresh"><button>Check all prices now</button></form>
+<div class="row spread">
+  <h1>Prices &amp; deals</h1>
+  <form method="post" action="/shopping/refresh"><button class="secondary">Check all prices now</button></form>
 </div>
+<p class="muted small">Prices are re-checked automatically while the app runs{% if settings().price_check_hours %} (every {{ '%g'|format(settings().price_check_hours) }} h, second-hand listings more often){% endif %}. A <span class="promo real">real deal</span> is cheaper than the lowest price of the 30 days before the sale — as the shop states it (EU Omnibus rule), or as this app read it on the shop page at least twice. Prices an AI search reported never count.</p>
 
+{% if blocked %}
+<details class="banner blocked-note">
+  <summary>{{ blocked|length }} shop{{ '' if blocked|length == 1 else 's' }} block automatic price checks — open their offers to confirm the price ({{ blocked|map(attribute=2)|sum }} offers)</summary>
+  <p class="small">{% for host, name, n in blocked %}<a href="?domain={{ host|urlencode }}#tracked" title="{{ host }}">{{ name }}</a> ({{ n }}){{ ', ' if not loop.last }}{% endfor %}</p>
+</details>
+{% endif %}
+
+{% if deals %}
 {% set real = deals|selectattr('promo', 'equalto', 'real')|list %}
-{% set other = deals|rejectattr('promo', 'equalto', 'real')|list %}
-<p class="muted small">Prices are re-checked automatically while the app runs{% if settings().price_check_hours %} (every {{ '%g'|format(settings().price_check_hours) }} h){% endif %}. A <span class="promo real">real deal</span> is cheaper than the lowest price of the 30 days before the sale, as the shop states it (EU Omnibus rule) or as this app saw it.</p>
+{% set other = deals|rejectattr('promo', 'equalto', 'real')|rejectattr('promo', 'equalto', 'inflated')|list %}
 {% if real %}
-<h2>Real deals right now</h2>
-<div class="grid">
-  {% for p in real %}{{ product_card(p) }}{% endfor %}
-</div>
+<div class="row spread"><h2>Real deals right now</h2>{% if real|length > 8 %}<a class="chip" href="?promo=real">All {{ real|length }} →</a>{% endif %}</div>
+<div class="grid">{% for p in real[:8] %}{{ product_card(p) }}{% endfor %}</div>
 {% endif %}
 {% if other %}
-<h2>{{ 'Other markdowns' if real else 'Deals right now' }}</h2>
+<div class="row spread"><h2>{{ 'Other markdowns' if real else 'Deals right now' }}</h2>{% if other|length > 8 %}<a class="chip" href="?promo=markdown&sort=discount">All markdowns →</a>{% endif %}</div>
 <p class="muted small">Cheaper than the regular or highest price seen, but not confirmed below the 30-day lowest.</p>
-<div class="grid">
-  {% for p in other %}{{ product_card(p) }}{% endfor %}
-</div>
+<div class="grid">{% for p in other[:8] %}{{ product_card(p) }}{% endfor %}</div>
+{% endif %}
 {% endif %}
 
-<h2>Tracked products</h2>
-<form class="row" method="post" action="/shopping/products">
-  <input name="url" type="url" required placeholder="Paste a product page URL to track" style="flex: 1">
-  <button>Track</button>
+<h2 id="tracked">Tracked offers</h2>
+<form class="filters card" method="get" action="/shopping#tracked">
+  <input type="search" name="q" value="{{ filters.q }}" placeholder="Search title, shop or piece" aria-label="Search">
+  <select name="promo" aria-label="Discount">
+    <option value="">Any price</option>
+    <option value="real" {{ 'selected' if filters.promo == 'real' }}>Real deals only</option>
+    <option value="markdown" {{ 'selected' if filters.promo == 'markdown' }}>Any markdown</option>
+  </select>
+  <select name="category" aria-label="Category">
+    <option value="">All categories</option>
+    {% for c in categories %}<option value="{{ c.value }}" {{ 'selected' if filters.category == c.value }}>{{ c.value }}</option>{% endfor %}
+  </select>
+  <select name="look" aria-label="Look">
+    <option value="">All looks</option>
+    {% for l in looks %}<option value="{{ l.id }}" {{ 'selected' if filters.look == l.id }}>{{ (l.title or 'Look #' ~ l.id)|truncate(40) }}</option>{% endfor %}
+  </select>
+  <select name="shop" aria-label="Shop">
+    <option value="">All shops</option>
+    {% for s in shops %}<option {{ 'selected' if filters.shop == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="sort" aria-label="Sort">
+    {% for key, label in [('newest', 'Newest'), ('price', 'Cheapest'), ('discount', 'Biggest discount'), ('checked', 'Recently checked')] %}<option value="{{ key }}" {{ 'selected' if sort == key }}>{{ label }}</option>{% endfor %}
+  </select>
+  <label class="check small"><input type="checkbox" name="size" value="1" {{ 'checked' if filters.size }}> My size</label>
+  <label class="check small"><input type="checkbox" name="checked" value="1" {{ 'checked' if filters.checked }}> Price checked</label>
+  {% if rejected_count %}<label class="check small" title="Offers the photo check turned down: hidden and no longer price-checked"><input type="checkbox" name="rejected" value="1" {{ 'checked' if filters.rejected }}> Turned down ({{ rejected_count }})</label>{% endif %}
+  <button class="small">Filter</button>
+  {% if filters.domain %}<input type="hidden" name="domain" value="{{ filters.domain }}"><span class="chip active">{{ filters.domain }}</span>{% endif %}
+  {% if filtered %}<a class="chip" href="/shopping#tracked">Clear</a>{% endif %}
 </form>
-<table>
-  <tr><th>Product</th><th>Shop</th><th>Price</th><th>Lowest</th><th>Checked</th></tr>
+<p class="muted small">{{ found }} offer{{ '' if found == 1 else 's' }}{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</p>
+<table class="offers-table">
+  <tr><th>Offer</th><th>Shop</th><th>Price</th><th>Your size</th><th>Checked</th></tr>
   {% for p in products %}
   <tr{% if not p.tracked %} class="muted"{% endif %}>
-    <td><a href="/shopping/products/{{ p.id }}">{{ p.title or p.url }}</a>{% if p.last_error %} <span class="tag" title="{{ p.last_error }}">error</span>{% endif %}</td>
+    <td><a href="/shopping/products/{{ p.id }}">{{ p.title or p.url }}</a>{% if p.piece %}<br><span class="muted small">for <a href="/inspirations/{{ p.piece.inspiration_id }}#piece-{{ p.piece.id }}">{{ p.piece.name|truncate(48) }}</a></span>{% endif %}</td>
     <td>{{ p.shop }}</td>
     <td>{{ product_price(p) }}</td>
-    <td>{{ money(p.lowest_price, p.currency) }}</td>
-    <td>{{ p.last_checked.strftime('%Y-%m-%d') if p.last_checked else 'never' }}</td>
+    <td>{{ size_badge(p) }}</td>
+    <td class="small">{{ check_flag(p) }}<br><span class="muted">{{ p.last_checked|days_ago or 'never' }}</span></td>
   </tr>
   {% else %}
-  <tr><td colspan="5" class="muted">Nothing tracked yet. Track products from an inspiration piece or paste a URL above.</td></tr>
+  <tr><td colspan="5" class="muted">{% if filtered %}No offer matches these filters.{% else %}Nothing tracked yet. Track products from a look's piece or paste a URL below.{% endif %}</td></tr>
   {% endfor %}
 </table>
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page > 1 %}<a class="chip" href="?{{ page_query }}{{ '&' if page_query }}page={{ page - 1 }}#tracked">← Previous</a>{% endif %}
+  <span class="muted small">{{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a class="chip" href="?{{ page_query }}{{ '&' if page_query }}page={{ page + 1 }}#tracked">Next →</a>{% endif %}
+</nav>
+{% endif %}
+
+<form class="row" method="post" action="/shopping/products" style="margin-top: 1.5rem">
+  <input name="url" type="url" required placeholder="Paste a product page URL to track its price" style="flex: 1">
+  <button class="secondary">Track</button>
+</form>
 {% endblock %}

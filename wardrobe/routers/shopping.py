@@ -1,16 +1,18 @@
 """Shopping: where to buy inspiration pieces, and price tracking for products."""
 
 from typing import Annotated
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
-from fastapi import APIRouter, BackgroundTasks, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Form, Query, Request
+from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe import look
+from wardrobe.buying import blocked_shops, domain
 from wardrobe.catalogue import current_deals
 from wardrobe.config import get_settings
-from wardrobe.models import InspirationPiece, Match, Product
+from wardrobe.models import Inspiration, InspirationPiece, Match, Product
 from wardrobe.pricing import PriceInfo, record_price, refresh, refresh_all, shop_name
 from wardrobe.shops import shop_links
 from wardrobe.web import SessionDep, get_or_404, redirect, templates
@@ -18,15 +20,97 @@ from wardrobe.web import SessionDep, get_or_404, redirect, templates
 router = APIRouter(prefix="/shopping", tags=["shopping"])
 
 
+PAGE_SIZE = 50
+SORTS = {
+    "newest": lambda p: -p.created_at.timestamp(),
+    "price": lambda p: p.sort_price,
+    "discount": lambda p: -p.discount_percent,
+    "checked": lambda p: -(p.last_checked.timestamp() if p.last_checked else 0),
+}
+
+
+def matches_filters(p: Product, f: dict) -> bool:
+    """Whether a tracked product passes the shopping page's filters."""
+    if bool(p.photo_rejection) != f["rejected"]:
+        return False
+    if f["promo"] == "real" and p.promo != "real":
+        return False
+    if f["promo"] == "markdown" and not p.discount_percent:
+        return False
+    if f["size"] and p.in_my_size is not True:
+        return False
+    if f["checked"] and not p.verified:
+        return False
+    if f["shop"] and p.shop != f["shop"]:
+        return False
+    if f["domain"] and domain(p.url) != f["domain"]:
+        return False
+    piece = p.piece.base if p.piece else None
+    if f["category"] and (piece is None or piece.category.value != f["category"]):
+        return False
+    if f["look"] and (p.piece is None or p.piece.inspiration_id != f["look"]):
+        return False
+    text = f["q"].casefold()
+    return not text or text in f"{p.title} {p.shop} {piece.name if piece else ''}".casefold()
+
+
 @router.get("")
-def overview(request: Request, session: SessionDep, error: str = ""):
-    products = session.exec(
-        select(Product).order_by(col(Product.tracked).desc(), col(Product.created_at).desc())
-    ).all()
+def overview(
+    request: Request,
+    session: SessionDep,
+    error: str = "",
+    promo: str = "",
+    size: bool = False,
+    checked: bool = False,
+    category: str = "",
+    look_id: Annotated[int | None, Query(alias="look")] = None,
+    shop: str = "",
+    domain_name: Annotated[str, Query(alias="domain")] = "",
+    q: str = "",
+    rejected: bool = False,
+    sort: str = "newest",
+    page: Annotated[int, Query(ge=1)] = 1,
+):
+    products = list(
+        session.exec(
+            select(Product).options(selectinload(Product.piece), selectinload(Product.history))
+        )
+    )
+    filters = {
+        "promo": promo, "size": size, "checked": checked, "category": category, "look": look_id,
+        "shop": shop, "domain": domain_name, "q": q.strip(), "rejected": rejected,
+    }  # fmt: skip
+    chosen = sorted(
+        (p for p in products if matches_filters(p, filters)), key=SORTS.get(sort, SORTS["newest"])
+    )
+    pages = max(1, -(-len(chosen) // PAGE_SIZE))
+    page = min(page, pages)
+    filtered = any(v for k, v in filters.items()) or sort != "newest"
+    deals = [] if filtered or page > 1 else current_deals(session)
+    looks = {p.piece.inspiration_id for p in products if p.piece}
+    params = {k: v for k, v in request.query_params.items() if k != "page"}
     return templates.TemplateResponse(
         request,
         "shopping/overview.html",
-        {"products": products, "deals": current_deals(session), "error": error},
+        {
+            "products": chosen[(page - 1) * PAGE_SIZE : page * PAGE_SIZE],
+            "found": len(chosen),
+            "page": page,
+            "pages": pages,
+            "page_query": urlencode(params),
+            "filters": filters,
+            "sort": sort,
+            "filtered": filtered,
+            "deals": deals,
+            "shops": sorted({p.shop for p in products if p.shop}),
+            "looks": sorted(
+                session.exec(select(Inspiration).where(col(Inspiration.id).in_(looks))),
+                key=lambda i: -i.id,
+            ),
+            "rejected_count": sum(bool(p.photo_rejection) for p in products),
+            "blocked": blocked_shops(session),
+            "error": error,
+        },
     )
 
 
