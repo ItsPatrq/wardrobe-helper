@@ -396,7 +396,7 @@ def test_blocked_shops_are_grouped_by_domain(session, client):
         offer(piece, "https://www.levi.com/PL/c", 1.0, shop="Levi's", last_error=error),
     ])  # fmt: skip
     session.commit()
-    assert blocked_shops(session) == [("levi.com", "Levi's", 3)]
+    assert blocked_shops(piece.products) == [("levi.com", "Levi's", 3)]
     assert "https://levi.com/PL/b" in client.get("/shopping?domain=levi.com").text
 
 

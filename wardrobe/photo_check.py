@@ -151,13 +151,7 @@ def check_offers(
     model: str | None = None,
 ) -> int:
     """Compare new offers with the piece's photo and hide those that do not match."""
-    products = [p for p in products if p.id is not None and session.get(Product, p.id)]
-    if not products or reference is None:
-        return 0
-    check = prepare(piece, products, reference)
-    removed = apply(session, check, judge(check, ai, model))
-    session.commit()
-    return removed
+    return check_many(session, [(piece, products, reference)], ai, map, model)
 
 
 def check_many(

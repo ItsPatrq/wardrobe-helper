@@ -29,10 +29,11 @@ from wardrobe.models import (
     InspirationPiece,
     LookStatus,
     PieceBase,
+    Product,
 )
 from wardrobe.storage import delete_media, save_image
 from wardrobe.url_import import AlreadyImported, URLImportError, import_from_url
-from wardrobe.web import SessionDep, get_or_404, redirect, templates
+from wardrobe.web import RELOAD, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/inspirations", tags=["inspirations"])
 
@@ -48,7 +49,11 @@ def list_url(source: str = "", error: str | None = None):
     )
 
 
-WITH_PRODUCTS = selectinload(Inspiration.pieces).selectinload(InspirationPiece.products)
+WITH_PRODUCTS = (
+    selectinload(Inspiration.pieces)
+    .selectinload(InspirationPiece.products)
+    .selectinload(Product.history)
+)
 
 
 def start_looks(
@@ -70,10 +75,9 @@ def start_new_looks(background: BackgroundTasks, session: Session, inspirations:
 
 
 LOOK_FILTERS = {
-    "deal": lambda i: any(p.promo == "real" for piece in i.pieces for p in piece.base.products
-                          if not p.photo_rejection),
+    "deal": lambda i: any(p.promo == "real" for piece in i.pieces for p in piece.offers()),
     "missing": lambda i: any(piece.searched and not piece.offers() for piece in i.pieces),
-    "unsearched": lambda i: bool(i.pieces) and i.unsearched > 0,
+    "unsearched": lambda i: i.unsearched > 0,
     "unanalysed": lambda i: not i.pieces,
     "working": lambda i: i.is_working or i.status == LookStatus.FAILED,
 }  # fmt: skip
@@ -170,9 +174,6 @@ def import_link(
     return detail_url(created[0].id)
 
 
-RELOAD = {"HX-Refresh": "true"}  # htmx reloads the whole page
-
-
 @router.get("/progress")
 def looks_progress(session: SessionDep, id: Annotated[list[int], Query()]):
     """List-page poll: 204 while these looks are all still working, else a page reload."""
@@ -201,6 +202,12 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
     if inspiration is None:
         raise HTTPException(status_code=404, detail="Inspiration not found")
     matches = similar_items(session, inspiration.pieces)
+    label = look_label(inspiration.id)
+    active = [job for job in jobs.all_jobs() if job.active]
+    jobs_by_piece: dict[int, list] = {}
+    for job in active:
+        if job.piece_id is not None:
+            jobs_by_piece.setdefault(job.piece_id, []).append(job)
     siblings = []
     if inspiration.source:
         siblings = session.exec(
@@ -215,7 +222,9 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
             "inspiration": inspiration,
             "pieces": list(zip(inspiration.pieces, matches, strict=True)),
             "total": look.look_total(inspiration),
-            "usage": usage_by_label().get(look_label(inspiration.id)),
+            "usage": usage_by_label(label).get(label),
+            "look_jobs": [job for job in active if job.inspiration_id == inspiration.id],
+            "jobs_by_piece": jobs_by_piece,
             "working": inspiration.is_working,
             "siblings": siblings if len(siblings) > 1 else [],
             "error": error,

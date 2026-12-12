@@ -141,11 +141,10 @@ details[open] > summary::before { transform: rotate(90deg); }
 .badge { display: inline-flex; align-items: center; gap: .25rem; font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: .18rem .5rem; border-radius: 6px; background: var(--sunken); color: var(--muted); white-space: nowrap; vertical-align: middle; }
 .badge.exact, .badge.shared { background: var(--exact-bg); color: var(--exact); }
 .badge.cheapest, .badge.done, .badge.budget { background: var(--good-bg); color: var(--good); }
-.badge.second-hand, .badge.failed, .badge.unsearched, .badge.wrong-gender { background: var(--bad-bg); color: var(--bad); }
+.badge.second-hand, .badge.failed, .badge.unsearched { background: var(--bad-bg); color: var(--bad); }
 .badge.working { background: var(--warn-bg); color: var(--warn); }
 .price { font-weight: 750; font-size: 1.05rem; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
 .price-drop { color: var(--good); font-weight: 700; }
-.price-ok { color: var(--good); }
 .size-no { color: var(--bad); font-weight: 600; }
 
 /* Banners and running searches */
@@ -268,7 +267,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .media-wrap { position: relative; }
 .media-wrap .badge { position: absolute; top: .5rem; left: .5rem; box-shadow: var(--shadow); }
 .media-wrap .badge:not(.done):not(.working):not(.failed):not(.unsearched) { background: var(--card); }
-.hero-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .75rem 0; }
 .import { display: grid; gap: 1rem; grid-template-columns: 2fr 1fr; }
 @media (max-width: 760px) { .import { grid-template-columns: 1fr; } }
 .import form { max-width: none; }

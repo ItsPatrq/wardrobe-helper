@@ -38,6 +38,7 @@ def current_deals(session: Session, limit: int | None = None) -> list[Product]:
             col(Product.price) < reference * 0.995,
         )
         .order_by(Product.price / reference)
+        .options(selectinload(Product.history))
         .limit(limit)
     )
     return list(session.exec(query).all())

@@ -7,10 +7,10 @@ from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe import jobs, look
-from wardrobe.buying import DECISION_FILTERS, buy_rows, grouped, piece_by_id, total, unfound
+from wardrobe.bought import mark_bought
+from wardrobe.buying import DECISION_FILTERS, buy_rows, grouped, total, unfound
 from wardrobe.models import Decision, InspirationPiece
-from wardrobe.routers.shopping import back_to
-from wardrobe.web import SessionDep, get_or_404, redirect, templates
+from wardrobe.web import SessionDep, back_to, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/buy", tags=["buy"])
 
@@ -39,13 +39,12 @@ def buy_list(
             "size": size,
             "shown": len(shown),
             "total_shown": total(shown),
-            "want_count": len(want),
             "total_want": total(want),
             "counts": {
                 name: sum(r.decision in kinds for r in rows)
                 for name, kinds in DECISION_FILTERS.items()
             },
-            "unfound_count": len(unfound(session)),
+            "unfound_count": len(unfound(rows)),
         },
     )
 
@@ -55,13 +54,11 @@ def decide(
     request: Request, session: SessionDep, piece_id: int, decision: Annotated[Decision, Form()]
 ):
     """Put a piece on the buy list, mark it bought, skip it — or undo (same button)."""
-    piece = piece_by_id(session, piece_id)
-    if piece is None:
-        get_or_404(session, InspirationPiece, piece_id)
+    piece = get_or_404(session, InspirationPiece, piece_id).base
     piece.decision = Decision.NONE if piece.decision == decision else decision
     if piece.decision == Decision.BOUGHT:
         for product in piece.products:
-            product.tracked = False  # bought: stop checking prices
+            mark_bought(product)
             session.add(product)
     session.add(piece)
     session.commit()
@@ -70,7 +67,7 @@ def decide(
 
 @router.get("/unfound")
 def unfound_pieces(request: Request, session: SessionDep):
-    rows = unfound(session)
+    rows = unfound(buy_rows(session))
     return templates.TemplateResponse(
         request,
         "buy/unfound.html",

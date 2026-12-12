@@ -3,15 +3,17 @@
 import re
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
-from fastapi import Depends, Form, HTTPException
+from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from sqlmodel import Session
 
+from wardrobe import jobs, limits
 from wardrobe.ai import NOT_CONFIGURED, ai_enabled
+from wardrobe.buying import best_offer
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
 from wardrobe.models import (
@@ -54,14 +56,6 @@ templates.env.globals.update(
 templates.env.filters["thumb"] = thumb_of
 
 
-def source_names() -> list[str]:
-    """Shops every product search must cover (see wardrobe.shopping.required_sources)."""
-    from wardrobe.shops import shops_for
-
-    s = get_settings()
-    return [shop.name for shop in shops_for(s.country, s.shops_file)]
-
-
 def required_for(piece) -> list[str]:
     """Shops the piece's last search had to cover (fewer for a quick search)."""
     from wardrobe.shopping import MODES, THOROUGH, required_sources
@@ -69,10 +63,12 @@ def required_for(piece) -> list[str]:
     return [shop.name for shop in required_sources(MODES.get(piece.searched_with, THOROUGH))]
 
 
-def missed_sources(piece) -> list[str]:
+def missed_sources(piece, required: list[str] | None = None) -> list[str]:
     """Required shops the piece's last product search did not report covering."""
     checked = {name.strip().lower() for name in piece.sources_checked.split(",") if name.strip()}
-    return [name for name in required_for(piece) if name.lower() not in checked]
+    if required is None:
+        required = required_for(piece)
+    return [name for name in required if name.lower() not in checked]
 
 
 IMAGE_SEARCHES = [
@@ -99,43 +95,26 @@ def manual_search(piece) -> dict:
 
 def plan_usage() -> list[dict]:
     """The subscription's 5-hour and weekly limits for the header: % used, reset time."""
-    from wardrobe.limits import latest, reset_in
-
-    now = latest()
+    now = limits.latest()
     return [
-        {"name": label, "percent": round(now[key] * 100), "resets": reset_in(key)}
-        for key, label in (("five_hour", "5 h"), ("seven_day", "week"))
+        {"name": label, "percent": round(now[key] * 100), "resets": limits.reset_in(key)}
+        for key, label in zip(limits.WINDOWS, ("5 h", "week"), strict=True)
         if key in now
     ]
 
 
 def active_searches() -> int:
-    from wardrobe import jobs
-
     return sum(job.active for job in jobs.all_jobs())
 
 
-def jobs_for(**links):
-    from wardrobe import jobs
-
-    return jobs.active_for(**links)
-
-
-def usage_since(start: dict) -> dict:
-    from wardrobe.limits import used_since
-
-    return used_since(start)
-
-
 templates.env.globals.update(
-    source_names=source_names,
     required_for=required_for,
     missed_sources=missed_sources,
     plan_usage=plan_usage,
     manual_search=manual_search,
     active_searches=active_searches,
-    jobs_for=jobs_for,
-    usage_since=usage_since,
+    jobs_for=jobs.active_for,
+    usage_since=limits.used_since,
 )
 
 
@@ -165,18 +144,6 @@ def wardrobe_count() -> int:
         return session.exec(
             select(func.count()).select_from(Item).where(Item.status == ItemStatus.OWNED)
         ).one()
-
-
-def best_offer(piece):
-    from wardrobe.buying import best_offer as best
-
-    return best(piece.base)
-
-
-def usage_estimate(kind: str):
-    from wardrobe import jobs
-
-    return jobs.estimate(kind)
 
 
 def days_ago(moment) -> str:
@@ -238,10 +205,11 @@ templates.env.globals.update(
     price_chart=price_chart,
     wardrobe_count=wardrobe_count,
     best_offer=best_offer,
-    usage_estimate=usage_estimate,
+    usage_estimate=jobs.estimate,
 )
 templates.env.filters["money"] = format_money
 templates.env.filters["days_ago"] = days_ago
+templates.env.filters["duration"] = lambda seconds: f"{seconds // 60}:{seconds % 60:02d}"
 
 
 def link_items(text: str) -> Markup:
@@ -261,6 +229,17 @@ def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:
     if obj is None:
         raise HTTPException(status_code=404, detail=f"{model.__name__} not found")
     return obj
+
+
+RELOAD = {"HX-Refresh": "true"}  # htmx reloads the whole page
+
+
+def back_to(request: Request, fallback: str) -> str:
+    """The page the request came from (same site only), else ``fallback``."""
+    referer = urlparse(request.headers.get("referer", ""))
+    if referer.netloc == request.url.netloc and referer.path.startswith("/"):
+        return referer.path + (f"?{referer.query}" if referer.query else "")
+    return fallback
 
 
 def redirect(url: str, error: str | None = None) -> RedirectResponse:

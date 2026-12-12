@@ -7,8 +7,8 @@ unknown size or an unconfirmed price makes it less so. Pieces worn in several lo
 """
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
 
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
@@ -21,6 +21,7 @@ from wardrobe.models import (
     Match,
     Product,
 )
+from wardrobe.pricing import shop_name
 
 # Multipliers on the price (lower ranks better).
 SIZE_UNKNOWN = 1.25  # might not come in the owner's size
@@ -70,7 +71,7 @@ def all_pieces(session: Session) -> list[InspirationPiece]:
     query = (
         select(InspirationPiece)
         .options(
-            selectinload(InspirationPiece.products),
+            selectinload(InspirationPiece.products).selectinload(Product.history),
             selectinload(InspirationPiece.inspiration),
         )
         .order_by(col(InspirationPiece.inspiration_id).desc(), col(InspirationPiece.id))
@@ -85,18 +86,17 @@ def buy_rows(session: Session) -> list[BuyRow]:
         base = piece.base
         row = rows.get(base.id)
         if row is None:
-            offers = [p for p in base.products if not p.photo_rejection]
-            row = rows[base.id] = BuyRow(base, best=best_offer(base), offers=len(offers))
+            row = rows[base.id] = BuyRow(base, best=best_offer(base), offers=len(base.offers()))
         if piece.inspiration not in row.looks:
             row.looks.append(piece.inspiration)
     return list(rows.values())
 
 
-def unfound(session: Session) -> list[BuyRow]:
+def unfound(rows: list[BuyRow]) -> list[BuyRow]:
     """Searched pieces without a single offer (candidates for a deeper search)."""
     return [
         row
-        for row in buy_rows(session)
+        for row in rows
         if row.piece.searched and not row.offers and row.decision != Decision.SKIP
     ]
 
@@ -128,25 +128,12 @@ def total(rows: list[BuyRow]) -> float:
     return round(sum(row.best.local_total for row in rows if row.best), 2)
 
 
-def piece_by_id(session: Session, piece_id: int) -> InspirationPiece | None:
-    piece = session.get(InspirationPiece, piece_id)
-    return piece.base if piece else None
-
-
-def domain(url: str) -> str:
-    """A shop's web address without "www.", e.g. "zalando.pl" (one shop, many names)."""
-    host = urlparse(url).hostname or ""
-    return host.removeprefix("www.")
-
-
-def blocked_shops(session: Session) -> list[tuple[str, str, int]]:
+def blocked_shops(products: Iterable[Product]) -> list[tuple[str, str, int]]:
     """Shops that block automatic price checks: (domain, name, tracked offers), most first."""
     names: dict[str, Counter] = {}
-    query = select(Product).where(col(Product.tracked), Product.photo_rejection == "")
-    for product in session.exec(query):
-        if product.blocked:
-            names.setdefault(domain(product.url), Counter())[
-                product.shop or domain(product.url)
-            ] += 1
+    for product in products:
+        if product.tracked and not product.photo_rejection and product.blocked:
+            domain = shop_name(product.url)
+            names.setdefault(domain, Counter())[product.shop or domain] += 1
     found = [(d, c.most_common(1)[0][0], sum(c.values())) for d, c in names.items()]
     return sorted(found, key=lambda shop: -shop[2])

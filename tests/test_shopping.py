@@ -364,7 +364,7 @@ def test_automatic_checks_run_only_when_due(client, session, shop_server, monkey
     assert pricing.start_auto_checks(0) is None
     assert pricing.check_prices_if_due(12) == []  # nothing tracked
     product = track(session, product_page("449.99"))
-    assert not pricing.check_due(session, 12)  # just checked
+    assert not pricing.due_products(session, 12)  # just checked
     product.last_checked = product.last_checked.replace(year=2000)
     session.commit()
     shop_server["https://shop.example/tee"] = "379.00"

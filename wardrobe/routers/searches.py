@@ -3,8 +3,7 @@
 from fastapi import APIRouter, Request, Response
 
 from wardrobe import jobs
-from wardrobe.routers.shopping import back_to
-from wardrobe.web import redirect, templates
+from wardrobe.web import RELOAD, back_to, redirect, templates
 
 router = APIRouter(prefix="/searches", tags=["searches"])
 
@@ -25,7 +24,7 @@ def job_bar(request: Request, job_id: int):
     """A running search's bar; once it ends the page reloads to show the results."""
     job = jobs.get(job_id)
     if job is None or not job.active:
-        return Response(headers={"HX-Refresh": "true"})
+        return Response(headers=RELOAD)
     return templates.TemplateResponse(request, "_job_bar.html", {"job": job})
 
 

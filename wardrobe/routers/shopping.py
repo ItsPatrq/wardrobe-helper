@@ -1,7 +1,7 @@
 """Shopping: where to buy inspiration pieces, and price tracking for products."""
 
 from typing import Annotated
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Form, Query, Request
 from sqlalchemy.orm import selectinload
@@ -9,13 +9,13 @@ from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe import look
-from wardrobe.buying import blocked_shops, domain
+from wardrobe.buying import blocked_shops
 from wardrobe.catalogue import current_deals
 from wardrobe.config import get_settings
 from wardrobe.models import Inspiration, InspirationPiece, Match, Product
 from wardrobe.pricing import PriceInfo, record_price, refresh, refresh_all, shop_name
 from wardrobe.shops import shop_links
-from wardrobe.web import SessionDep, get_or_404, redirect, templates
+from wardrobe.web import SessionDep, back_to, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/shopping", tags=["shopping"])
 
@@ -43,7 +43,7 @@ def matches_filters(p: Product, f: dict) -> bool:
         return False
     if f["shop"] and p.shop != f["shop"]:
         return False
-    if f["domain"] and domain(p.url) != f["domain"]:
+    if f["domain"] and shop_name(p.url) != f["domain"]:
         return False
     piece = p.piece.base if p.piece else None
     if f["category"] and (piece is None or piece.category.value != f["category"]):
@@ -108,7 +108,7 @@ def overview(
                 key=lambda i: -i.id,
             ),
             "rejected_count": sum(bool(p.photo_rejection) for p in products),
-            "blocked": blocked_shops(session),
+            "blocked": blocked_shops(products),
             "error": error,
         },
     )
@@ -145,14 +145,6 @@ def start_search(
     if job := look.start_piece_search(piece, kind, mode):
         background.add_task(look.search_piece, job.id, piece.id, kind, mode)
     return redirect(back_to(request, f"/inspirations/{piece.inspiration_id}"))
-
-
-def back_to(request: Request, fallback: str) -> str:
-    """The page the request came from (same site only), else ``fallback``."""
-    referer = urlparse(request.headers.get("referer", ""))
-    if referer.netloc == request.url.netloc and referer.path.startswith("/"):
-        return referer.path + (f"?{referer.query}" if referer.query else "")
-    return fallback
 
 
 @router.post("/pieces/{piece_id}/lookalikes")

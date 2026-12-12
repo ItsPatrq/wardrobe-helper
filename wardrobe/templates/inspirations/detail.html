@@ -10,7 +10,6 @@
 {% endmacro %}
 {% block content %}
 {{ error_banner(error) }}
-{% set look_jobs = jobs_for(inspiration_id=inspiration.id) %}
 {% if siblings %}
 <nav class="slides" aria-label="Other photos from this post">
   <a href="/inspirations?source={{ inspiration.source|urlencode }}">All</a>
@@ -93,7 +92,7 @@
       {% for piece, matches in pieces %}
       {% set original = piece.cheapest_original %}
       {% set alt_cheapest = piece.cheapest_alternative %}
-      {% set piece_jobs = jobs_for(piece_id=piece.base.id) %}
+      {% set piece_jobs = jobs_by_piece.get(piece.base.id, []) %}
       <section class="piece" id="piece-{{ piece.id }}">
         <header class="piece-head">
           {% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }}">{% endif %}
@@ -167,7 +166,7 @@
           {{ decision_buttons(piece) }}
           {% for item in piece.items %}<a class="badge done" href="/wardrobe/{{ item.id }}">In your wardrobe: {{ item.name }}</a>{% endfor %}
           <span class="spacer"></span>
-          {% if piece.base.sources_checked or piece.base.products %}{% set missed = missed_sources(piece.base) %}{% set required = required_for(piece.base) %}
+          {% if piece.base.sources_checked or piece.base.products %}{% set required = required_for(piece.base) %}{% set missed = missed_sources(piece.base, required) %}
           <span class="coverage" title="{% if missed %}Not covered: {{ missed|join(', ') }}{% endif %}">Searched {{ required|length - missed|length }} of {{ required|length }} shops{% if piece.base.searched_with %} · {{ piece.base.searched_with }}{% endif %}{% if missed %} · not covered: {{ missed|length }}{% endif %}</span>
           {% endif %}
         </footer>

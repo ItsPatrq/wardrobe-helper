@@ -20,7 +20,7 @@ from bs4 import BeautifulSoup
 from sqlmodel import Session, col, select
 
 from wardrobe.config import get_settings
-from wardrobe.models import Match, PricePoint, Product, utcnow
+from wardrobe.models import BodyProfile, Category, Match, PricePoint, Product, utcnow
 from wardrobe.profile import guess_gender
 
 USER_AGENT = (
@@ -259,7 +259,6 @@ def record_price(
 
 def size_from_text(session: Session, product: Product) -> bool | None:
     """Whether the sizes named in the offer's title or note include the owner's."""
-    from wardrobe.models import BodyProfile, Category
     from wardrobe.sizes import fits
 
     profile = session.get(BodyProfile, 1)
@@ -348,11 +347,6 @@ def due_products(session: Session, hours: float) -> list[Product]:
         return now - product.last_checked > timedelta(hours=hours * share)
 
     return [p for p in session.exec(select(Product).where(*TRACKED)) if due(p)]
-
-
-def check_due(session: Session, hours: float) -> bool:
-    """Some tracked price is due for a check (see ``due_products``)."""
-    return bool(due_products(session, hours))
 
 
 def check_prices_if_due(hours: float) -> list[Product]:

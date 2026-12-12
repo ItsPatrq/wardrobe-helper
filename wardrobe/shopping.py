@@ -455,6 +455,23 @@ def verify(session: Session, products: list[Product]) -> None:
         refresh(session, products, drop_missing=True)
 
 
+def _verify_and_check(
+    session: Session,
+    piece: InspirationPiece,
+    added: list[Product],
+    photo: Path | None,
+    ai: AI,
+    mode: SearchMode,
+) -> list[Product]:
+    """Commit new offers, read their pages, compare them with the photo; return the kept."""
+    session.commit()
+    verify(session, added)
+    kept = [p for p in added if p in session]
+    logger.info("%s: %d found, %d left after the page check", piece.name, len(added), len(kept))
+    check_offers(session, piece, kept, photo, ai, mode_model(mode))
+    return [p for p in kept if p in session and not p.photo_rejection]
+
+
 def find_products(
     session: Session, piece: InspirationPiece, ai: AI, mode: SearchMode = QUICK
 ) -> list[Product]:
@@ -468,12 +485,7 @@ def find_products(
     result = run_search(search_prompts(piece, mode, lookalike_ceiling=False), ai, photo, mode)
     added = save_products(session, piece, result)
     piece.searched_with = mode.name
-    session.commit()
-    verify(session, added)
-    kept = [p for p in added if p in session]
-    logger.info("%s: %d found, %d left after the page check", piece.name, len(added), len(kept))
-    check_offers(session, piece, added, photo, ai, mode_model(mode))
-    return [p for p in added if p in session and not p.photo_rejection]
+    return _verify_and_check(session, piece, added, photo, ai, mode)
 
 
 def find_lookalikes(
@@ -491,7 +503,4 @@ def find_lookalikes(
     checked_before = piece.sources_checked
     added = save_products(session, piece, result)
     piece.sources_checked = checked_before or piece.sources_checked
-    session.commit()
-    verify(session, added)
-    check_offers(session, piece, added, photo, ai, mode_model(mode))
-    return [p for p in added if p in session and not p.photo_rejection]
+    return _verify_and_check(session, piece, added, photo, ai, mode)

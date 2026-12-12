@@ -8,7 +8,7 @@
 </header>
 
 <div class="totals">
-  <div class="stat"><span class="label">On your list</span><strong>{{ money(total_want, settings().currency) }}</strong><span class="hint">{{ want_count }} piece{{ '' if want_count == 1 else 's' }} marked “want”</span></div>
+  <div class="stat"><span class="label">On your list</span><strong>{{ money(total_want, settings().currency) }}</strong><span class="hint">{{ counts.want }} piece{{ '' if counts.want == 1 else 's' }} marked “want”</span></div>
   <div class="stat"><span class="label">Everything shown</span><strong>{{ money(total_shown, settings().currency) }}</strong><span class="hint">best offer for {{ shown }} piece{{ '' if shown == 1 else 's' }}</span></div>
   {% if unfound_count %}<a class="stat stat-link" href="/buy/unfound"><span class="label">Not found yet</span><strong>{{ unfound_count }}</strong><span class="hint">pieces without a single offer — search deeper →</span></a>{% endif %}
 </div>

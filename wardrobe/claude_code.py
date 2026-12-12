@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 from wardrobe import jobs
 from wardrobe.ai import AIError, LimitReached, SearchCancelled
 from wardrobe.config import get_settings
+from wardrobe.limits import WINDOWS
 from wardrobe.limits import record as record_limits
 
 CURRENT_LABEL: ContextVar[str] = ContextVar("ai_usage_label", default="")  # e.g. "piece 44"
@@ -203,7 +204,7 @@ USAGE_LOG = "ai-usage.jsonl"
 def limit_change(readings: list[dict]) -> dict[str, float]:
     """Utilisation at the first and last request of a call, per window."""
     change = {}
-    for name in ("five_hour", "seven_day"):
+    for name in WINDOWS:
         values = [
             r[name]["utilization"]
             for r in readings
@@ -244,33 +245,37 @@ def log_usage(result: dict, seconds: float, readings: list[dict] = ()) -> None:
         pass  # usage stats must never break a feature
 
 
-def usage_by_label() -> dict[str, dict]:
+def usage_by_label(only: str = "") -> dict[str, dict]:
     """Per label: API-equivalent cost (USD), AI seconds, and percentage points of the 5-hour
-    and weekly limits used (None when Claude Code did not report them)."""
+    and weekly limits used (None when Claude Code did not report them).
+
+    ``only`` limits the totals to one label (lines without it are not even parsed)."""
     totals: dict[str, dict] = {}
     try:
         lines = (get_settings().data_dir / USAGE_LOG).read_text().splitlines()
     except OSError:
         return totals
     for line in lines:
+        if only not in line:
+            continue
         try:
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
         label = entry.get("label")
-        if not label:
+        if not label or (only and label != only):
             continue
         total = totals.setdefault(label, {"cost": 0.0, "seconds": 0.0, "windows": {}})
         total["cost"] += entry.get("cost_usd") or 0
         total["seconds"] += entry.get("seconds") or 0
-        for name in ("five_hour", "seven_day"):
+        for name in WINDOWS:
             start, end = entry.get(f"{name}_start"), entry.get(f"{name}_end")
             if start is not None and end is not None:
                 low, high = total["windows"].get(name, (start, end))
                 total["windows"][name] = (min(low, start), max(high, end))
     for total in totals.values():
         windows = total.pop("windows")
-        for name in ("five_hour", "seven_day"):
+        for name in WINDOWS:
             low_high = windows.get(name)
             total[name] = round((low_high[1] - low_high[0]) * 100, 1) if low_high else None
     return totals

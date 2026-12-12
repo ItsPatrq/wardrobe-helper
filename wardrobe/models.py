@@ -317,10 +317,6 @@ class InspirationPiece(PieceBase, table=True):
         return bool(base.products or base.sources_checked)
 
     @property
-    def has_exact(self) -> bool:
-        return any(p.match == Match.EXACT for p in self.base.products)
-
-    @property
     def rejected(self) -> list[str]:
         return self.base.rejected_urls.split()
 

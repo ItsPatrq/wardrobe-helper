@@ -15,10 +15,6 @@
 {% if error %}<p class="card error">{{ prefix }}{{ error }}</p>{% endif %}
 {% endmacro %}
 
-{% macro remote_photo(url) %}
-{% if url %}<img class="thumb" src="{{ url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('broken')">{% else %}<div class="thumb"></div>{% endif %}
-{% endmacro %}
-
 {# A product's own photo; without one (shops that block reading their pages), the photo
    of the piece it was found for, marked as such, or a tile with the shop's name. #}
 {% macro product_photo(p) %}
@@ -103,8 +99,8 @@
     <span class="price">{{ product_price(p) }}</span>
     {% if p.converted %}<span class="small">≈ {{ '%.0f'|format(p.local_price) }} {{ settings().currency }}</span>{% endif %}
     <span class="title">{{ p.title or p.url }}</span>
-    <span class="meta">{{ p.shop }} · {% if p.shipping_cost is none %}+ shipment{% elif p.shipping_cost == 0 %}free delivery{% else %}+ {{ '%.2f'|format(p.shipping_cost) }} {{ p.currency }} delivery{% endif %}</span>
-    {% if p.pack_size > 1 and p.unit_price is not none %}<span class="meta">{{ p.pack_size }} pcs · {{ '%.2f'|format(p.unit_price) }} {{ p.currency }} each</span>{% endif %}
+    <span class="meta">{{ p.shop }} · {% if p.shipping_cost is none %}+ shipment{% elif p.shipping_cost == 0 %}free delivery{% else %}+ {{ money(p.shipping_cost, p.currency) }} delivery{% endif %}</span>
+    {% if p.pack_size > 1 and p.unit_price is not none %}<span class="meta">{{ p.pack_size }} pcs · {{ money(p.unit_price, p.currency) }} each</span>{% endif %}
     <span class="flags">
       {{ check_flag(p) }}
       {% if p.match == Match.SECOND_HAND %}<span title="Second-hand listings sell fast; this one was found {{ p.created_at|days_ago }} and last checked {{ p.last_checked|days_ago or 'never' }}">found {{ p.created_at|days_ago }}</span>{% endif %}
@@ -139,7 +135,7 @@
 {% macro job_bar(job) %}
 <div class="jobbar{{ ' paused' if job.paused }}" hx-get="/searches/{{ job.id }}/bar" hx-trigger="every 4s" hx-swap="outerHTML">
   <span class="spinner"></span>
-  <span><strong>{{ job.kind|capitalize }}</strong> · {{ job.stage }} · {{ job.seconds // 60 }}:{{ '%02d'|format(job.seconds % 60) }}{% if job.external %} · <span class="muted" title="Started outside the web app (CLI or a script)">another process</span>{% endif %}</span>
+  <span><strong>{{ job.kind|capitalize }}</strong> · {{ job.stage }} · {{ job.seconds|duration }}{% if job.external %} · <span class="muted" title="Started outside the web app (CLI or a script)">another process</span>{% endif %}</span>
   <span class="spacer"></span>
   <form method="post" action="/searches/{{ job.id }}/cancel"><button class="ghost small">Cancel</button></form>
 </div>
