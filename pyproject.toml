@@ -17,6 +17,10 @@ dependencies = [
     "beautifulsoup4>=4.12",
 ]
 
+[project.optional-dependencies]
+# Transcribe what is said in imported reels (also needs ffmpeg on the PATH).
+transcribe = ["faster-whisper>=1.1"]
+
 [project.scripts]
 wardrobe = "wardrobe.cli:main"
 

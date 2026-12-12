@@ -1,8 +1,10 @@
 """Database engine and session helpers (SQLite via SQLModel)."""
 
+import re
 import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
+from enum import Enum
 from functools import lru_cache
 
 from sqlalchemy import Engine, event, inspect, text
@@ -17,7 +19,10 @@ def get_engine() -> Engine:
     settings = get_settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     engine = create_engine(
-        f"sqlite:///{settings.db_path}", connect_args={"check_same_thread": False}
+        f"sqlite:///{settings.db_path}",
+        connect_args={"check_same_thread": False},
+        pool_size=10,  # background looks, their parallel searches and web requests
+        max_overflow=20,
     )
     event.listen(engine, "connect", enable_foreign_keys)
     return engine
@@ -37,9 +42,44 @@ def init_db() -> None:
     with engine.connect() as connection:
         current = connection.execute(text("PRAGMA user_version")).scalar()
     if current != fingerprint:
-        add_missing_columns(engine)
+        added = add_missing_columns(engine)
+        backfill(engine, added)
         with engine.begin() as connection:
             connection.execute(text(f"PRAGMA user_version = {fingerprint}"))
+    drop_unique_product_url(engine)
+
+
+LEGACY_URL_UNIQUE = re.compile(r",\s*UNIQUE \(url\)")
+
+
+def drop_unique_product_url(engine: Engine) -> None:
+    """Older databases allowed a product URL only once; the same page may now be offered
+    for several pieces. SQLite cannot drop a constraint, so the table is rebuilt."""
+    with engine.connect() as connection:
+        sql = connection.execute(
+            text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'product'")
+        ).scalar()
+    if not sql or not LEGACY_URL_UNIQUE.search(sql):
+        return
+    rebuilt = LEGACY_URL_UNIQUE.sub("", sql).replace(
+        "CREATE TABLE product", "CREATE TABLE product_new", 1
+    )
+    raw = engine.raw_connection()
+    try:
+        raw.driver_connection.isolation_level = None  # manual transaction control
+        cursor = raw.cursor()
+        cursor.execute("PRAGMA foreign_keys = OFF")  # only effective outside a transaction
+        cursor.execute("BEGIN")
+        cursor.execute(rebuilt)
+        cursor.execute("INSERT INTO product_new SELECT * FROM product")
+        cursor.execute("DROP TABLE product")
+        cursor.execute("ALTER TABLE product_new RENAME TO product")
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_product_piece_id ON product (piece_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_product_url ON product (url)")
+        cursor.execute("COMMIT")
+        cursor.execute("PRAGMA foreign_keys = ON")
+    finally:
+        raw.close()
 
 
 def schema_fingerprint() -> int:
@@ -48,11 +88,13 @@ def schema_fingerprint() -> int:
     return zlib.crc32("\n".join(names).encode()) & 0x7FFFFFFF
 
 
-def add_missing_columns(engine: Engine) -> None:
-    """Minimal forward migration: add columns that new versions introduced.
+def add_missing_columns(engine: Engine) -> set[str]:
+    """Minimal forward migration: add columns that new versions introduced; return them
+    as "table.column".
 
     New columns must be nullable or have a server-side default to be added this way.
     """
+    added = set()
     existing = inspect(engine)
     with engine.begin() as connection:
         for table in SQLModel.metadata.sorted_tables:
@@ -65,6 +107,21 @@ def add_missing_columns(engine: Engine) -> None:
                 connection.execute(
                     text(f'ALTER TABLE "{table.name}" ADD COLUMN "{column.name}" {kind}{clause}')
                 )
+                added.add(f"{table.name}.{column.name}")
+    return added
+
+
+def backfill(engine: Engine, added: set[str]) -> None:
+    """Fill new columns of existing rows where their value can be worked out."""
+    if "pricepoint.verified" in added:
+        # Only a product's first price can come from a search; later ones were page reads.
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "UPDATE pricepoint SET verified = 1 WHERE id NOT IN "
+                    "(SELECT MIN(id) FROM pricepoint GROUP BY product_id)"
+                )
+            )
 
 
 @contextmanager
@@ -86,7 +143,9 @@ def sql_default(value) -> str:
         return f" DEFAULT {int(value)}"
     if isinstance(value, int | float):
         return f" DEFAULT {value}"
-    if isinstance(value, str):  # includes StrEnum members
+    if isinstance(value, Enum):  # SQLAlchemy stores enum members by name
+        value = value.name
+    if isinstance(value, str):
         escaped = str(value).replace("'", "''")
         return f" DEFAULT '{escaped}'"
     return ""

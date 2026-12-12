@@ -1,16 +1,39 @@
 """Inspiration library: looks to recreate, broken down into pieces."""
 
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from sqlalchemy.orm import selectinload
-from sqlmodel import col, select
+from sqlmodel import Session, col, select
 
-from wardrobe.inspirations import add_inspiration, analysis_error
+from wardrobe import jobs, look
+from wardrobe.claude_code import look_label, usage_by_label
+from wardrobe.config import get_settings
+from wardrobe.inspirations import add_inspiration
 from wardrobe.matching import similar_items
-from wardrobe.models import Inspiration, InspirationPiece, PieceBase
+from wardrobe.models import (
+    PENDING,
+    WORKING,
+    Inspiration,
+    InspirationPiece,
+    LookStatus,
+    PieceBase,
+    Product,
+)
 from wardrobe.storage import delete_media, save_image
-from wardrobe.web import SessionDep, get_or_404, redirect, templates
+from wardrobe.url_import import AlreadyImported, URLImportError, import_from_url
+from wardrobe.web import RELOAD, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/inspirations", tags=["inspirations"])
 
@@ -19,21 +42,106 @@ def detail_url(inspiration_id: int, error: str | None = None):
     return redirect(f"/inspirations/{inspiration_id}", error)
 
 
-@router.get("")
-def list_inspirations(request: Request, session: SessionDep):
-    inspirations = session.exec(
-        select(Inspiration)
-        .options(selectinload(Inspiration.pieces))
-        .order_by(col(Inspiration.created_at).desc())
-    ).all()
-    return templates.TemplateResponse(
-        request, "inspirations/list.html", {"inspirations": inspirations}
+def list_url(source: str = "", error: str | None = None):
+    """The looks list, optionally only the looks imported from one post."""
+    return redirect(
+        f"/inspirations?{urlencode({'source': source})}" if source else "/inspirations", error
     )
+
+
+WITH_PRODUCTS = (
+    selectinload(Inspiration.pieces)
+    .selectinload(InspirationPiece.products)
+    .selectinload(Product.history)
+)
+
+
+def start_looks(
+    background: BackgroundTasks,
+    session: Session,
+    inspirations: list[Inspiration],
+    reanalyse: bool = False,
+    shop: bool = True,
+    mode: str = "",
+) -> None:
+    """Run shop the look for these inspirations after the response is sent."""
+    if ids := look.queue(session, inspirations):
+        background.add_task(look.process, ids, reanalyse, shop, mode)
+
+
+def start_new_looks(background: BackgroundTasks, session: Session, inspirations: list[Inspiration]):
+    """Automatic run after an upload/import: shopping follows ``WARDROBE_AUTO_SHOP``."""
+    start_looks(background, session, inspirations, shop=get_settings().auto_shop)
+
+
+LOOK_FILTERS = {
+    "deal": lambda i: any(p.promo == "real" for piece in i.pieces for p in piece.offers()),
+    "missing": lambda i: any(piece.searched and not piece.offers() for piece in i.pieces),
+    "unsearched": lambda i: i.unsearched > 0,
+    "unanalysed": lambda i: not i.pieces,
+    "working": lambda i: i.is_working or i.status == LookStatus.FAILED,
+}  # fmt: skip
+
+
+@router.get("")
+def list_inspirations(
+    request: Request,
+    session: SessionDep,
+    error: str = "",
+    source: str = "",
+    show: str = "",
+    sort: str = "newest",
+):
+    query = (
+        select(Inspiration)
+        .options(WITH_PRODUCTS)
+        .order_by(col(Inspiration.created_at).desc(), col(Inspiration.id).desc())
+    )
+    if source:
+        query = query.where(Inspiration.source == source)
+    every = list(session.exec(query).all())
+    totals = {i.id: look.look_total(i) for i in every}
+    counts = {name: sum(1 for i in every if test(i)) for name, test in LOOK_FILTERS.items()}
+    inspirations = [i for i in every if show not in LOOK_FILTERS or LOOK_FILTERS[show](i)]
+    if sort == "oldest":
+        inspirations.reverse()
+    elif sort == "cheapest":
+
+        def cheapest(i: Inspiration) -> float:
+            total = totals[i.id]
+            return total.cheapest if total else float("inf")
+
+        inspirations.sort(key=cheapest)
+    return templates.TemplateResponse(
+        request,
+        "inspirations/list.html",
+        {
+            "inspirations": inspirations,
+            "every": every,
+            "totals": totals,
+            "counts": counts,
+            "show": show,
+            "sort": sort,
+            "source": source,
+            "error": error,
+        },
+    )
+
+
+@router.post("/shop-all")
+def shop_all(session: SessionDep, background: BackgroundTasks, source: Annotated[str, Form()] = ""):
+    """Shop every look (of one post, if given) that has not been processed yet."""
+    query = select(Inspiration).where(col(Inspiration.status).in_(PENDING))
+    if source:
+        query = query.where(Inspiration.source == source)
+    start_looks(background, session, list(session.exec(query).all()))
+    return list_url(source)
 
 
 @router.post("")
 def create_inspiration(
     session: SessionDep,
+    background: BackgroundTasks,
     photo: Annotated[UploadFile, File()],
     source: Annotated[str, Form()] = "",
     notes: Annotated[str, Form()] = "",
@@ -41,35 +149,132 @@ def create_inspiration(
     path = save_image(photo, "inspirations")
     if path is None:
         raise HTTPException(status_code=400, detail="A photo is required")
-    inspiration, error = add_inspiration(session, path, source, notes)
-    return detail_url(inspiration.id, error)
+    inspiration = add_inspiration(session, path, source, notes)
+    start_new_looks(background, session, [inspiration])
+    return detail_url(inspiration.id)
+
+
+@router.post("/import")
+def import_link(
+    session: SessionDep,
+    background: BackgroundTasks,
+    url: Annotated[str, Form()],
+    notes: Annotated[str, Form()] = "",
+    every_photo: Annotated[bool, Form()] = False,
+):
+    try:
+        created = import_from_url(session, url, notes, every_photo)
+    except AlreadyImported as exc:
+        return list_url(exc.source, "This link was imported before — here are its looks.")
+    except URLImportError as exc:
+        return list_url(error=f"Import failed: {exc}")
+    start_new_looks(background, session, created)
+    if len(created) > 1:
+        return list_url(created[0].source)
+    return detail_url(created[0].id)
+
+
+@router.get("/progress")
+def looks_progress(session: SessionDep, id: Annotated[list[int], Query()]):
+    """List-page poll: 204 while these looks are all still working, else a page reload."""
+    statuses = session.exec(select(Inspiration.status).where(col(Inspiration.id).in_(id))).all()
+    if len(statuses) == len(set(id)) and all(status in WORKING for status in statuses):
+        return Response(status_code=204)
+    return Response(headers=RELOAD)
+
+
+@router.get("/{inspiration_id}/progress")
+def look_progress(request: Request, session: SessionDep, inspiration_id: int, seen: str = ""):
+    """Look-page poll: the progress banner while the stage is unchanged, else a reload."""
+    inspiration = get_or_404(session, Inspiration, inspiration_id)
+    if inspiration.status.value != seen or not inspiration.is_working:
+        return Response(headers=RELOAD)
+    return templates.TemplateResponse(
+        request, "inspirations/_progress.html", {"inspiration": inspiration}
+    )
 
 
 @router.get("/{inspiration_id}")
 def show_inspiration(request: Request, session: SessionDep, inspiration_id: int, error: str = ""):
-    inspiration = get_or_404(session, Inspiration, inspiration_id)
+    inspiration = session.exec(
+        select(Inspiration).where(Inspiration.id == inspiration_id).options(WITH_PRODUCTS)
+    ).first()
+    if inspiration is None:
+        raise HTTPException(status_code=404, detail="Inspiration not found")
     matches = similar_items(session, inspiration.pieces)
+    label = look_label(inspiration.id)
+    active = [job for job in jobs.all_jobs() if job.active]
+    jobs_by_piece: dict[int, list] = {}
+    for job in active:
+        if job.piece_id is not None:
+            jobs_by_piece.setdefault(job.piece_id, []).append(job)
+    siblings = []
+    if inspiration.source:
+        siblings = session.exec(
+            select(Inspiration.id)
+            .where(Inspiration.source == inspiration.source)
+            .order_by(col(Inspiration.id))
+        ).all()
     return templates.TemplateResponse(
         request,
         "inspirations/detail.html",
         {
             "inspiration": inspiration,
             "pieces": list(zip(inspiration.pieces, matches, strict=True)),
+            "total": look.look_total(inspiration),
+            "usage": usage_by_label(label).get(label),
+            "look_jobs": [job for job in active if job.inspiration_id == inspiration.id],
+            "jobs_by_piece": jobs_by_piece,
+            "working": inspiration.is_working,
+            "siblings": siblings if len(siblings) > 1 else [],
             "error": error,
         },
     )
 
 
 @router.post("/{inspiration_id}/analyze")
-def reanalyze(session: SessionDep, inspiration_id: int):
+def reanalyze(
+    session: SessionDep,
+    background: BackgroundTasks,
+    inspiration_id: int,
+    mode: Annotated[str, Form()] = "",
+):
+    """Break the look down again from scratch, then search shops for the new pieces."""
     inspiration = get_or_404(session, Inspiration, inspiration_id)
-    return detail_url(inspiration_id, analysis_error(session, inspiration))
+    start_looks(background, session, [inspiration], reanalyse=True, mode=mode)
+    return detail_url(inspiration_id)
+
+
+@router.post("/{inspiration_id}/shop")
+def shop_again(
+    session: SessionDep,
+    background: BackgroundTasks,
+    inspiration_id: int,
+    mode: Annotated[str, Form()] = "",
+):
+    """Search shops again for the current pieces (keeps products found earlier)."""
+    inspiration = get_or_404(session, Inspiration, inspiration_id)
+    start_looks(background, session, [inspiration], mode=mode)
+    return detail_url(inspiration_id)
+
+
+@router.post("/{inspiration_id}/cancel")
+def cancel_look(session: SessionDep, inspiration_id: int):
+    """Stop every search running or waiting for this look."""
+    inspiration = get_or_404(session, Inspiration, inspiration_id)
+    running = jobs.active_for(inspiration_id=inspiration_id)
+    for job in running:
+        jobs.cancel(job.id)
+    if inspiration.is_working and not running:  # left over from a stopped server
+        look.set_status(session, inspiration, LookStatus.IDLE, look.CANCELLED)
+    return detail_url(inspiration_id)
 
 
 @router.post("/{inspiration_id}/delete")
 def delete_inspiration(session: SessionDep, inspiration_id: int):
     inspiration = get_or_404(session, Inspiration, inspiration_id)
     media = [inspiration.photo, *(piece.crop for piece in inspiration.pieces)]
+    look.delete_products(session, inspiration)
     session.delete(inspiration)
     session.commit()
     for path in media:

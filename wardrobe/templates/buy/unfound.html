@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import error_banner %}
+{% block title %}Not found yet{% endblock %}
+{% block content %}
+{{ error_banner(request.query_params.get('error')) }}
+<p><a href="/buy">← Buy list</a></p>
+<header class="page-head">
+  <h1>Not found yet</h1>
+  <p class="lede">{{ count }} piece{{ '' if count == 1 else 's' }} were searched without a single offer. Pick the ones worth a deeper search; they run one after another, and a usage limit pauses the queue until the window resets.</p>
+</header>
+
+{% if groups %}
+<form method="post" action="/buy/unfound/search" class="stack" id="unfound">
+  {% for title, rows in groups %}
+  <fieldset class="card unfound-group">
+    <legend><label class="check"><input type="checkbox" data-group-toggle> <strong>{{ title|capitalize }}</strong> <span class="muted">({{ rows|length }})</span></label></legend>
+    {% for row in rows %}
+    <label class="pick-row">
+      <input type="checkbox" name="piece_id" value="{{ row.piece.id }}">
+      {% if row.piece.crop %}<img class="crop" src="/media/{{ row.piece.crop }}" alt="" loading="lazy">{% endif %}
+      <span><strong>{{ row.piece.name }}</strong><br><span class="muted small">last search: {{ row.piece.searched_with or 'unknown' }} · <a href="/inspirations/{{ row.looks[0].id }}#piece-{{ row.piece.id }}">{{ row.looks[0].title or 'look' }}</a></span></span>
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <div class="sticky-actions card">
+    <span><strong data-selected>0</strong> selected · <span data-estimate class="muted"></span></span>
+    <span class="spacer"></span>
+    <select name="mode" aria-label="Search depth">
+      <option value="thorough" selected>Thorough search</option>
+      <option value="quick">Quick search</option>
+    </select>
+    <button {{ 'disabled' if not ai_enabled() }}>Search the selected pieces</button>
+  </div>
+</form>
+<script>
+  (function () {
+    var form = document.getElementById("unfound");
+    var costs = {quick: {{ estimates.quick or 'null' }}, thorough: {{ estimates.thorough or 'null' }}};
+    function update() {
+      var n = form.querySelectorAll('input[name="piece_id"]:checked').length;
+      var mode = form.elements.mode.value, per = costs[mode];
+      form.querySelector("[data-selected]").textContent = n;
+      var text = "";
+      if (n && per) {
+        var total = n * per, windows = Math.ceil(total / 100);
+        text = "≈ " + Math.round(total) + "% of the 5-hour limit" + (windows > 1 ? " (about " + windows + " windows)" : "");
+      } else if (n) {
+        text = mode === "thorough" ? "a thorough search can use a large part of a 5-hour window per piece" : "";
+      }
+      form.querySelector("[data-estimate]").textContent = text;
+    }
+    form.addEventListener("change", function (event) {
+      if (event.target.matches("[data-group-toggle]")) {
+        event.target.closest("fieldset").querySelectorAll('input[name="piece_id"]').forEach(function (box) { box.checked = event.target.checked; });
+      }
+      update();
+    });
+    update();
+  })();
+</script>
+{% else %}
+<p class="muted">Every searched piece has at least one offer.</p>
+{% endif %}
+{% endblock %}

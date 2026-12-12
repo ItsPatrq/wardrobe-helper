@@ -1,70 +1,267 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, select, error_banner %}
-{% block title %}{{ inspiration.title or 'Inspiration' }}{% endblock %}
+{% from "_macros.html" import photo, select, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, product_price, size_badge, decision_buttons %}
+{% block title %}{{ inspiration.title or 'Look' }}{% endblock %}
 {% macro piece_fields(p) %}
   <label>Name <input name="name" required value="{{ p.name if p else '' }}"></label>
   <label>Category {{ select('category', categories, p.category if p else 'other') }}</label>
-  {% for field, label in [('color', 'Colour'), ('material', 'Material'), ('fit', 'Fit'), ('details', 'Details'), ('brand_guess', 'Brand'), ('search_query', 'Search query (EN)'), ('search_query_local', 'Search query (local)')] %}
+  {% for field, label in [('color', 'Colour'), ('material', 'Material'), ('fit', 'Fit'), ('details', 'Details'), ('signature', 'Must have (signature features)'), ('search_terms', 'Also called (separate with |)'), ('brand_guess', 'Brand'), ('search_query', 'Search query (EN)'), ('search_query_local', 'Search query (local)')] %}
   <label>{{ label }} <input name="{{ field }}" value="{{ p[field] if p else '' }}"></label>
   {% endfor %}
 {% endmacro %}
 {% block content %}
-{{ error_banner(error, "AI analysis failed: ") }}
+{{ error_banner(error) }}
+{% if siblings %}
+<nav class="slides" aria-label="Other photos from this post">
+  <a href="/inspirations?source={{ inspiration.source|urlencode }}">All</a>
+  {% for sid in siblings %}<a href="/inspirations/{{ sid }}"{% if sid == inspiration.id %} class="active" aria-current="page"{% endif %}>{{ loop.index }}</a>{% endfor %}
+</nav>
+{% endif %}
 <div class="detail">
-  <div>{{ photo(inspiration.photo, inspiration.title) }}</div>
-  <div>
-    <h1>{{ inspiration.title or 'Untitled look' }}</h1>
-    <div class="row">{% for t in inspiration.style_tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>
-    {% if inspiration.summary %}<p>{{ inspiration.summary }}</p>{% endif %}
-    {% if inspiration.source %}<p class="muted">Source: {{ inspiration.source }}</p>{% endif %}
-    {% if inspiration.notes %}<p class="muted">{{ inspiration.notes }}</p>{% endif %}
-    <div class="row">
-      {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button>{{ 'Re-analyse' if pieces else 'Analyse with AI' }}</button></form>{% endif %}
-      {% if pieces %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
-      <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this inspiration?')"><button class="secondary">Delete</button></form>
-    </div>
-  </div>
-</div>
+  <aside class="sticky look-hero">
+    {{ photo(inspiration.photo, inspiration.title) }}
+    {% if inspiration.source %}<p class="muted small source">From {% if inspiration.source.startswith(('https://', 'http://')) %}<a href="{{ inspiration.source }}" target="_blank" rel="noopener noreferrer">{{ inspiration.source|replace('https://www.', '')|truncate(48) }}</a>{% else %}{{ inspiration.source }}{% endif %}</p>{% endif %}
+  </aside>
+  <div class="look-main">
+    <header class="look-head">
+      <div class="row">{{ status_badge(inspiration) }}{% for t in inspiration.style_tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+      <h1>{{ inspiration.title or 'Untitled look' }}</h1>
+      {% if inspiration.summary %}<p class="lede">{{ inspiration.summary }}</p>{% endif %}
+      {% if inspiration.notes %}<details class="caption"><summary>Post caption &amp; notes</summary><p class="small">{{ inspiration.notes }}</p></details>{% endif %}
+    </header>
 
-<h2>Pieces</h2>
-<div class="pieces">
-  {% for piece, matches in pieces %}
-  <div class="card piece">
-    {% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }}">{% endif %}
-    <div>
-      <strong>{{ piece.name }}</strong>
-      <div class="row">
-        <span class="tag">{{ piece.category.value }}</span>
-        {% for v in [piece.color, piece.material, piece.fit, piece.brand_guess] if v %}<span class="tag">{{ v }}</span>{% endfor %}
-      </div>
-      {% if piece.details %}<p class="muted">{{ piece.details }}</p>{% endif %}
-      {% if piece.search_query %}<p>Search: <code>{{ piece.search_query }}</code>{% if piece.search_query_local %} · <code>{{ piece.search_query_local }}</code>{% endif %}</p>{% endif %}
-      <p><a class="button" href="/shopping/pieces/{{ piece.id }}">Where to buy</a></p>
-      {% if matches %}
-      <p>Similar in your wardrobe:
-        {% for item in matches %}<a href="/wardrobe/{{ item.id }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}
-      </p>
+    {% if working %}
+    {% include "inspirations/_progress.html" %}
+    {% elif inspiration.status == LookStatus.FAILED %}
+    <p class="card error">Finding offers failed: {{ inspiration.status_detail }}</p>
+    {% elif inspiration.status_detail %}
+    <p class="banner">{{ inspiration.status_detail if inspiration.status_detail.startswith('Cancelled') else 'Some searches failed: ' ~ inspiration.status_detail }}</p>
+    {% endif %}
+
+    {% if total %}
+    {% set approx = '≈ ' if total.approximate else '' %}{% set plus = ' + shipment' if total.plus_shipping else '' %}
+    <div class="totals">
+      <div class="stat stat-original"><span class="label">The original look</span><strong>{% if total.originals_found %}{{ approx }}{{ money(total.originals, total.currency) }}{% else %}—{% endif %}</strong><span class="hint">originals found for {{ total.originals_found }} of {{ total.pieces }} pieces{{ plus }}</span></div>
+      <div class="stat"><span class="label">With alternatives, cheapest</span><strong>{{ approx }}{{ money(total.cheapest, total.currency) }}</strong><span class="hint">lookalikes and second-hand, not the originals{{ plus }}</span></div>
+      {% if usage %}<div class="stat stat-usage" title="Share of your Claude plan's limits this look's searches used (API-equivalent ≈ ${{ '%.2f'|format(usage.cost) }})"><span class="label">AI usage</span><strong>{% if usage.five_hour is not none %}{{ '%.0f'|format(usage.five_hour) }}%<small> of 5 h</small>{% else %}≈ ${{ '%.2f'|format(usage.cost) }}{% endif %}</strong><span class="hint">{% if usage.seven_day is not none %}{{ '%.0f'|format(usage.seven_day) }}% of the weekly limit · {% endif %}{{ (usage.seconds / 60)|round|int }} min of AI time</span></div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if pieces %}
+    <section class="look-summary" aria-label="Best buy per piece">
+      <h2 class="section-label">Best buy per piece</h2>
+      <ul>
+        {% for piece, matches in pieces %}{% set best = best_offer(piece) %}
+        <li class="decision-{{ piece.base.decision.value or 'none' }}">
+          <a class="summary-name" href="#piece-{{ piece.id }}">{{ piece.name }}</a>
+          {% if best %}
+          <a class="summary-offer" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" title="{{ best.title }}"><span class="price">{{ product_price(best) }}</span> <span class="muted small">{{ best.shop }} ↗</span></a>
+          {{ size_badge(best) }}
+          {% elif piece.searched %}<span class="muted small">no offer to buy</span>
+          {% else %}<span class="badge unsearched">not searched</span>{% endif %}
+          {{ decision_buttons(piece) }}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    <div class="toolbar">
+      {% if not working %}
+      {% if pieces %}
+      {{ search_menu('/inspirations/' ~ inspiration.id ~ '/shop', 'Search shops again', primary=true) }}
       {% endif %}
-      <details>
-        <summary>Edit</summary>
-        <form class="stack" method="post" action="/inspirations/pieces/{{ piece.id }}">
-          {{ piece_fields(piece) }}
-          <div class="row"><button>Save</button></div>
-        </form>
-        <form method="post" action="/inspirations/pieces/{{ piece.id }}/delete"><button class="secondary">Remove piece</button></form>
-      </details>
+      {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button class="{{ 'secondary' if pieces else '' }}">{{ 'Re-analyse' if pieces else 'Identify pieces &amp; find offers'|safe }}</button></form>{% endif %}
+      {% endif %}
+      {% if pieces and wardrobe_count() %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
+      <span class="spacer"></span>
+      <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this look?')"><button class="ghost danger small">Delete look</button></form>
     </div>
-  </div>
-  {% else %}
-  <p class="muted">No pieces yet.{% if not ai_enabled() %} Enable an AI provider to detect them automatically, or add them by hand.{% endif %}</p>
-  {% endfor %}
-</div>
+    {% if pieces %}
+    <div class="offer-filters chips" role="group" aria-label="Filter offers">
+      <span class="muted small">Show offers:</span>
+      <button type="button" class="chip" data-filter="size" aria-pressed="false">My size only</button>
+      <button type="button" class="chip" data-filter="verified" aria-pressed="false">Price checked</button>
+      <button type="button" class="chip" data-filter="deal" aria-pressed="false">Real deals</button>
+      <button type="button" class="chip" data-filter="second-hand" aria-pressed="false">Second-hand</button>
+      <span class="spacer"></span>
+      <label class="check small"><input type="checkbox" id="show-alternatives"> Open all alternatives</label>
+    </div>
+    {% endif %}
 
-<details class="card" style="margin-top: 1rem">
-  <summary>Add a piece by hand</summary>
-  <form class="stack" method="post" action="/inspirations/{{ inspiration.id }}/pieces">
-    {{ piece_fields(none) }}
-    <div><button>Add piece</button></div>
-  </form>
-</details>
+    <div class="pieces">
+      {% for piece, matches in pieces %}
+      {% set original = piece.cheapest_original %}
+      {% set alt_cheapest = piece.cheapest_alternative %}
+      {% set piece_jobs = jobs_by_piece.get(piece.base.id, []) %}
+      <section class="piece" id="piece-{{ piece.id }}">
+        <header class="piece-head">
+          {% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }}">{% endif %}
+          <div class="piece-info">
+            <h3>{{ piece.name }}{% if not piece.searched %} <span class="badge unsearched">not searched yet</span>{% endif %}{% if piece.same_as %} <span class="badge shared">shared</span>{% endif %}</h3>
+            <p class="facts">{{ piece.category.value }}{% for v in [piece.color, piece.material, piece.fit] if v %} · {{ v }}{% endfor %}{% if piece.brand_guess %} · <strong class="brand-guess">{{ piece.brand_guess }}</strong>{% endif %}</p>
+            {% if piece.signature %}<p class="must"><span>Must have</span> {{ piece.signature }}</p>{% endif %}
+            {% if piece.details %}<p class="muted small">{{ piece.details }}</p>{% endif %}
+            {% if piece.same_as %}<p class="small muted">Same piece as in <a href="/inspirations/{{ piece.same_as.inspiration_id }}#piece-{{ piece.same_as.id }}">another look</a> — searched once, offers shared.</p>{% endif %}
+          </div>
+          <div class="best">
+            {% if original %}
+            <span class="label">original from</span>
+            <span class="price">{{ '≈ ' if original.converted }}{{ money(original.local_total, settings().currency) }}</span>
+            <span class="hint">{{ 'incl. delivery' if original.shipping_cost else ('free delivery' if original.shipping_cost == 0 else '+ shipment') }} · <a href="{{ original.url }}" target="_blank" rel="noopener noreferrer">{{ original.shop }} ↗</a></span>
+            {% elif alt_cheapest %}
+            <span class="label">original not found</span>
+            <span class="price muted-price">{{ '≈ ' if alt_cheapest.converted }}{{ money(alt_cheapest.local_total, settings().currency) }}</span>
+            <span class="hint">cheapest alternative</span>
+            {% else %}
+            <span class="label">{{ 'original not found' if piece.searched else 'not searched yet' }}</span>
+            {% endif %}
+          </div>
+        </header>
+
+        {% for job in piece_jobs %}{{ job_bar(job) }}{% endfor %}
+        <p class="filtered-note muted small" hidden>No offer of this piece matches the filters above.</p>
+
+        {% if piece.originals %}
+        <div class="original">
+          <div class="section-label">The original · 1:1 item from the photo</div>
+          <div class="offers offers-original">{% for p in piece.originals %}{{ offer_card(p, original and p.id == original.id, 'Cheapest original', spotlight=true) }}{% endfor %}</div>
+        </div>
+        {% elif not working and not piece_jobs %}
+        <p class="empty-note">
+          {% if not piece.searched %}Not searched yet — no shop has been checked for this piece, so neither the original nor alternatives have been looked for.
+          {% else %}Not identified{% if not piece.brand_guess %} — no readable brand or logo in the photo, so the exact item can't be confirmed{% else %} — {{ piece.brand_guess }} is visible, but the exact model wasn't matched to a shop listing{% endif %}.{% if piece.alternatives %} The alternatives below are different products that look similar.{% endif %}{% endif %}
+        </p>
+        {% endif %}
+
+        {% if piece.alternatives %}
+        <details class="alternatives"{% if not piece.originals %} open{% endif %}>
+          <summary><span>Alternatives — not the original ({{ piece.alternatives|length }})</span>{% if alt_cheapest %}<span class="muted"> · from {{ '≈ ' if alt_cheapest.converted }}{{ money(alt_cheapest.local_total, settings().currency) }}</span>{% endif %}</summary>
+          <div class="offers">{% for p in piece.alternatives %}{{ offer_card(p, alt_cheapest and p.id == alt_cheapest.id, 'Cheapest alternative') }}{% endfor %}</div>
+        </details>
+        {% endif %}
+        {% if piece.photo_rejected %}
+        <details class="rejected">
+          <summary>Turned down by the photo check ({{ piece.photo_rejected|length }})</summary>
+          <ul class="rejected-list">
+            {% for p in piece.photo_rejected %}
+            <li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }}</a> <span class="muted">· {{ p.shop }} — {{ p.photo_rejection }}</span>
+              <form method="post" action="/shopping/products/{{ p.id }}/restore"><button class="ghost small">Show it anyway</button></form></li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+        {% if not piece.base.products and piece.searched and not working and not piece_jobs %}<p class="muted small">No products found.{% if ai_enabled() %} Try a thorough search, or find it yourself below.{% endif %}</p>{% endif %}
+
+        {% if matches %}
+        <div class="owned"><span class="muted">You already own:</span>
+          {% for item in matches %}<a class="row" href="/wardrobe/{{ item.id }}">{% if item.photo %}<img src="/media/{{ item.photo|thumb }}" alt="">{% endif %}{{ item.name }}</a>{% endfor %}
+        </div>
+        {% endif %}
+
+        <footer class="piece-actions">
+          {% if not working and not piece_jobs %}
+          {{ search_menu('/shopping/pieces/' ~ piece.id ~ '/find', 'Search again') }}
+          {{ search_menu('/shopping/pieces/' ~ piece.id ~ '/lookalikes', 'Much cheaper lookalikes', primary=false, kind='lookalikes') }}
+          {% endif %}
+          {{ decision_buttons(piece) }}
+          {% for item in piece.items %}<a class="badge done" href="/wardrobe/{{ item.id }}">In your wardrobe: {{ item.name }}</a>{% endfor %}
+          <span class="spacer"></span>
+          {% if piece.base.sources_checked or piece.base.products %}{% set required = required_for(piece.base) %}{% set missed = missed_sources(piece.base, required) %}
+          <span class="coverage" title="{% if missed %}Not covered: {{ missed|join(', ') }}{% endif %}">Searched {{ required|length - missed|length }} of {{ required|length }} shops{% if piece.base.searched_with %} · {{ piece.base.searched_with }}{% endif %}{% if missed %} · not covered: {{ missed|length }}{% endif %}</span>
+          {% endif %}
+        </footer>
+        <details class="more-actions">
+          <summary>⋯ More: find it yourself, track a link, edit</summary>
+          <div class="more-body">
+            <div class="row">
+              {% if not piece.items %}<a class="button ghost small" href="/wardrobe/new?piece_id={{ piece.id }}">Add to my wardrobe</a>{% endif %}
+              <a class="button ghost small" href="/shopping/pieces/{{ piece.id }}">Track a link</a>
+            </div>
+            {{ manual_search_panel(piece) }}
+            <details class="edit">
+              <summary>Edit piece</summary>
+              <form class="stack" method="post" action="/inspirations/pieces/{{ piece.id }}">
+                {{ piece_fields(piece) }}
+                <div class="row"><button>Save</button></div>
+              </form>
+              <form method="post" action="/inspirations/pieces/{{ piece.id }}/delete"><button class="ghost danger small">Remove piece</button></form>
+            </details>
+          </div>
+        </details>
+      </section>
+      {% else %}
+      <p class="muted">No pieces yet.{% if not ai_enabled() %} Enable an AI provider to detect them automatically, or add them by hand.{% elif working %} They will appear here in a moment.{% endif %}</p>
+      {% endfor %}
+    </div>
+
+    <details class="card add-piece">
+      <summary>Add a piece by hand</summary>
+      <form class="stack" method="post" action="/inspirations/{{ inspiration.id }}/pieces">
+        {{ piece_fields(none) }}
+        <div><button>Add piece</button></div>
+      </form>
+    </details>
+  </div>
+</div>
+<script>
+  // "Show alternatives" opens or closes every piece's alternatives; the choice is remembered.
+  (function () {
+    var toggle = document.getElementById("show-alternatives");
+    if (!toggle) return;
+    var sections = document.querySelectorAll("details.alternatives");
+    var saved = null;
+    try { saved = localStorage.getItem("show-alternatives"); } catch (e) {}
+    if (saved !== null) sections.forEach(function (d) { d.open = saved === "1"; });
+    toggle.checked = Array.prototype.some.call(sections, function (d) { return d.open; });
+    toggle.addEventListener("change", function () {
+      sections.forEach(function (d) { d.open = toggle.checked; });
+      try { localStorage.setItem("show-alternatives", toggle.checked ? "1" : "0"); } catch (e) {}
+    });
+  })();
+  // Offer filters: hide offers that are not in the owner's size, not price-checked…
+  (function () {
+    var bar = document.querySelector(".offer-filters");
+    if (!bar) return;
+    var tests = {
+      size: function (o) { return o.dataset.size === "yes"; },
+      verified: function (o) { return o.dataset.verified === "yes"; },
+      deal: function (o) { return o.dataset.deal === "yes"; },
+      "second-hand": function (o) { return o.dataset.match === "second-hand"; }
+    };
+    var active = [];
+    try { active = JSON.parse(localStorage.getItem("offer-filters") || "[]"); } catch (e) {}
+    function apply() {
+      bar.querySelectorAll("[data-filter]").forEach(function (b) { b.setAttribute("aria-pressed", active.indexOf(b.dataset.filter) >= 0); b.classList.toggle("active", active.indexOf(b.dataset.filter) >= 0); });
+      document.querySelectorAll(".offer-wrap").forEach(function (o) {
+        o.hidden = !active.every(function (f) { return tests[f](o); });
+      });
+      document.querySelectorAll(".piece").forEach(function (piece) {
+        var offers = piece.querySelectorAll(".offer-wrap"), visible = piece.querySelectorAll(".offer-wrap:not([hidden])");
+        var note = piece.querySelector(".filtered-note");
+        if (note) note.hidden = !(offers.length && !visible.length);
+      });
+    }
+    bar.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-filter]");
+      if (!button) return;
+      var f = button.dataset.filter, i = active.indexOf(f);
+      if (i >= 0) active.splice(i, 1); else active.push(f);
+      try { localStorage.setItem("offer-filters", JSON.stringify(active)); } catch (e) {}
+      apply();
+    });
+    apply();
+  })();
+  // Find it yourself: picking a name points every search link at it.
+  document.querySelectorAll(".manual").forEach(function (panel) {
+    panel.addEventListener("click", function (event) {
+      var chip = event.target.closest("[data-term]");
+      if (!chip) return;
+      event.preventDefault();
+      panel.querySelectorAll("[data-term]").forEach(function (c) { c.classList.toggle("active", c === chip); });
+      panel.querySelectorAll("a[data-template]").forEach(function (a) {
+        a.href = a.dataset.template.replace("{query}", encodeURIComponent(chip.dataset.term).replace(/%20/g, "+"));
+      });
+    });
+  });
+</script>
 {% endblock %}

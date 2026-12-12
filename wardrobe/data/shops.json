@@ -15,7 +15,7 @@
   },
   {
     "name": "Answear",
-    "search_url": "https://answear.com/pl/k/on?q={query}",
+    "search_url": "https://www.google.com/search?q=site%3Aanswear.com/pl+{query}",
     "countries": [
       "PL"
     ],
@@ -23,7 +23,7 @@
   },
   {
     "name": "Modivo",
-    "search_url": "https://modivo.pl/search?q={query}",
+    "search_url": "https://www.google.com/search?q=site%3Amodivo.pl+{query}",
     "countries": [
       "PL"
     ],
@@ -31,7 +31,7 @@
   },
   {
     "name": "Sizeer",
-    "search_url": "https://sizeer.com/pl/search?query={query}",
+    "search_url": "https://www.google.com/search?q=site%3Asizeer.com+{query}",
     "countries": [
       "PL"
     ],
@@ -39,7 +39,7 @@
   },
   {
     "name": "Footshop",
-    "search_url": "https://www.footshop.pl/pl/search?q={query}",
+    "search_url": "https://www.google.com/search?q=site%3Afootshop.pl+{query}",
     "countries": [
       "PL"
     ],
@@ -63,11 +63,48 @@
   },
   {
     "name": "Reserved",
-    "search_url": "https://www.reserved.com/pl/pl/search?q={query}",
+    "search_url": "https://www.google.com/search?q=site%3Areserved.com/pl+{query}",
     "countries": [
       "PL"
     ],
     "local_query": true
+  },
+  {
+    "name": "Medicine",
+    "search_url": "https://www.google.com/search?q=site%3Awearmedicine.com+{query}",
+    "countries": [
+      "PL"
+    ],
+    "local_query": true
+  },
+  {
+    "name": "Street-Zone",
+    "search_url": "https://www.street-zone.pl/search?q={query}",
+    "countries": [
+      "PL"
+    ]
+  },
+  {
+    "name": "Sneakerstudio",
+    "search_url": "https://www.google.com/search?q=site%3Asneakerstudio.pl+{query}",
+    "countries": [
+      "PL"
+    ]
+  },
+  {
+    "name": "Worldbox",
+    "search_url": "https://www.google.com/search?q=site%3Aworldbox.pl+{query}",
+    "countries": [
+      "PL"
+    ]
+  },
+  {
+    "name": "Pepper",
+    "search_url": "https://www.pepper.pl/search?q={query}",
+    "countries": [
+      "PL"
+    ],
+    "kind": "deals"
   },
   {
     "name": "Allegro",
@@ -80,8 +117,43 @@
     "sell_url": "https://allegro.pl/nowa-oferta"
   },
   {
+    "name": "Amazon",
+    "search_url": "https://www.amazon.pl/s?k={query}",
+    "countries": [
+      "PL"
+    ],
+    "kind": "marketplace",
+    "local_query": true
+  },
+  {
+    "name": "Amazon DE",
+    "search_url": "https://www.amazon.de/s?k={query}",
+    "countries": [
+      "DE",
+      "PL"
+    ],
+    "kind": "marketplace"
+  },
+  {
+    "name": "Amazon GB",
+    "search_url": "https://www.amazon.co.uk/s?k={query}",
+    "countries": [
+      "GB",
+      "PL"
+    ],
+    "kind": "marketplace"
+  },
+  {
+    "name": "Amazon US",
+    "search_url": "https://www.amazon.com/s?k={query}",
+    "countries": [
+      "US"
+    ],
+    "kind": "marketplace"
+  },
+  {
     "name": "Ceneo",
-    "search_url": "https://www.ceneo.pl/szukaj-{query}",
+    "search_url": "https://www.ceneo.pl/;szukaj-{query}",
     "countries": [
       "PL"
     ],

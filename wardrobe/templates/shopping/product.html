@@ -1,31 +1,46 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner, remote_photo, product_price %}
+{% from "_macros.html" import money, error_banner, product_photo, product_price, size_badge %}
 {% block title %}{{ product.title or 'Product' }}{% endblock %}
 {% block content %}
-{{ error_banner(product.last_error, 'Last check failed: ') }}
+{% if product.blocked %}<p class="banner">{{ product.shop }} blocks automatic price checks — open the shop to confirm the price.</p>{% else %}{{ error_banner(product.last_error, 'Last check failed: ') }}{% endif %}
 <div class="detail">
-  <div>{{ remote_photo(product.image_url) }}</div>
+  <div>{{ product_photo(product) }}</div>
   <div>
     <h1>{{ product.title or product.url }}</h1>
-    <p><a href="{{ product.url }}" target="_blank" rel="noopener">Open in {{ product.shop }} ↗</a></p>
-    <p style="font-size: 1.4rem">{{ product_price(product) }}</p>
-    <p class="muted">Regular {{ money(product.regular_price, product.currency) }} · Lowest seen {{ money(product.lowest_price, product.currency) }}</p>
-    {% set points = product.history %}
-    {% if product.sparkline() %}
-    <svg viewBox="0 0 300 80" class="sparkline" role="img" aria-label="Price history">
-      <polyline fill="none" stroke="currentColor" stroke-width="2" points="{{ product.sparkline() }}"/>
-    </svg>
+    <p class="muted">{{ product.shop }}{% if product.piece %} · for <a href="/inspirations/{{ product.piece.inspiration_id }}#piece-{{ product.piece.id }}">{{ product.piece.name }}</a>{% endif %}{% if product.match == Match.SECOND_HAND %} · second-hand, found {{ product.created_at|days_ago }}{% endif %}</p>
+    <p style="font-size: 1.4rem">{{ product_price(product) }} {{ size_badge(product) }}</p>
+    <p class="muted">Regular {{ money(product.regular_price, product.currency) }} · Lowest 30 days before the sale (shop) {{ money(product.lowest_30d, product.currency) }} · Lowest seen {{ money(product.lowest_price, product.currency) }}</p>
+    {% set ref = product.promo_reference %}
+    {% if ref %}<p class="small">{% if product.promo == 'real' %}<span class="promo real">real deal</span> {% elif product.promo == 'inflated' %}<strong>Not a real discount.</strong> {% endif %}Lowest price of the 30 days before: {{ money(ref[0], product.currency) }} ({{ ref[1] }}).</p>{% endif %}
+    {% set chart = price_chart(product) %}
+    {% if chart %}
+    <figure class="price-chart">
+      <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Price history from {{ chart.points[0].date }} to {{ chart.points[-1].date }}, between {{ money(chart.low, product.currency) }} and {{ money(chart.high, product.currency) }}">
+        <line class="guide" x1="0" x2="{{ chart.width }}" y1="{{ chart.high_y }}" y2="{{ chart.high_y }}"/>
+        <line class="guide" x1="0" x2="{{ chart.width }}" y1="{{ chart.low_y }}" y2="{{ chart.low_y }}"/>
+        {% if chart.reference %}<line class="ref" x1="0" x2="{{ chart.width }}" y1="{{ chart.reference.y }}" y2="{{ chart.reference.y }}"><title>30-day lowest {{ money(chart.reference.price, product.currency) }} ({{ chart.reference.source }})</title></line>{% endif %}
+        <polyline class="series" points="{{ chart.line }}"/>
+        {% for pt in chart.points %}<circle class="{{ 'read' if pt.verified else 'reported' }}" cx="{{ pt.x }}" cy="{{ pt.y }}" r="4"><title>{{ pt.date }}: {{ money(pt.price, product.currency) }}{{ '' if pt.verified else ' (reported by a search, not read from the page)' }}</title></circle>{% endfor %}
+      </svg>
+      <figcaption class="small muted">
+        <span>high {{ money(chart.high, product.currency) }}</span> · <span>low {{ money(chart.low, product.currency) }}</span>
+        {% if chart.reference %} · <span class="legend-ref">dashed: 30-day lowest {{ money(chart.reference.price, product.currency) }}</span>{% endif %}
+        · <span class="legend-read">●</span> read on the shop page <span class="legend-reported">○</span> reported by a search
+      </figcaption>
+    </figure>
     {% endif %}
     <div class="row">
-      <form method="post" action="/shopping/products/{{ product.id }}/refresh"><button>Check price now</button></form>
+      <a class="button" href="{{ product.url }}" target="_blank" rel="noopener noreferrer">Open the shop ↗</a>
+      <a class="button secondary" href="/wardrobe/new?product_id={{ product.id }}">I bought this — add to my wardrobe</a>
+      <form method="post" action="/shopping/products/{{ product.id }}/refresh"><button class="secondary">Check price now</button></form>
       <form method="post" action="/shopping/products/{{ product.id }}/track"><button class="secondary">{{ 'Stop tracking' if product.tracked else 'Track price' }}</button></form>
       <form method="post" action="/shopping/products/{{ product.id }}/delete"><button class="secondary">Remove</button></form>
     </div>
     <h2>History</h2>
     <table>
-      <tr><th>Checked</th><th>Price</th><th>Regular</th></tr>
-      {% for p in points|reverse %}
-      <tr><td>{{ p.checked_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ money(p.price, p.currency) }}</td><td>{{ money(p.regular_price, p.currency) }}</td></tr>
+      <tr><th>Checked</th><th>Price</th><th>Regular</th><th>30-day lowest</th><th>Source</th></tr>
+      {% for p in product.history|reverse %}
+      <tr><td>{{ p.checked_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ money(p.price, p.currency) }}</td><td>{{ money(p.regular_price, p.currency) }}</td><td>{{ money(p.lowest_30d, p.currency) }}</td><td class="small muted">{{ 'shop page' if p.verified else 'search' }}</td></tr>
       {% endfor %}
     </table>
   </div>

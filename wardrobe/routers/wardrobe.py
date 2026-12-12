@@ -6,7 +6,8 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlmodel import col, or_, select
 
-from wardrobe.models import Category, Item, ItemBase, ItemStatus
+from wardrobe.bought import mark_bought, photo_for, prefilled_item
+from wardrobe.models import Category, InspirationPiece, Item, ItemBase, ItemStatus, Product
 from wardrobe.storage import delete_media, save_image
 from wardrobe.web import SessionDep, get_or_404, templates
 
@@ -47,14 +48,47 @@ def list_items(
     )
 
 
+def sources(session, piece_id: int | None, product_id: int | None):
+    """The look piece and product an item is added from (either may be None)."""
+    product = session.get(Product, product_id) if product_id else None
+    piece_id = piece_id or (product.piece_id if product else None)
+    return (session.get(InspirationPiece, piece_id) if piece_id else None), product
+
+
 @router.get("/new")
-def new_item(request: Request):
-    return templates.TemplateResponse(request, "wardrobe/form.html", {"item": Item(name="")})
+def new_item(
+    request: Request,
+    session: SessionDep,
+    piece_id: int | None = None,
+    product_id: int | None = None,
+):
+    """Empty form, or pre-filled from a look's piece and/or a found product."""
+    piece, product = sources(session, piece_id, product_id)
+    return templates.TemplateResponse(
+        request,
+        "wardrobe/form.html",
+        {"item": prefilled_item(piece, product), "piece": piece, "product": product},
+    )
 
 
 @router.post("")
-def create_item(session: SessionDep, data: Annotated[ItemBase, Form()], photo: PhotoUpload = None):
-    item = Item.model_validate(data, update={"photo": save_image(photo, "items")})
+def create_item(
+    session: SessionDep,
+    data: Annotated[ItemBase, Form()],
+    photo: PhotoUpload = None,
+    piece_id: Annotated[int | None, Form()] = None,
+    product_id: Annotated[int | None, Form()] = None,
+):
+    piece, product = sources(session, piece_id, product_id)
+    item = Item.model_validate(
+        data,
+        update={
+            "photo": save_image(photo, "items") or photo_for(piece, product),
+            "piece_id": piece and piece.id,
+            "product_id": product and product.id,
+        },
+    )
+    mark_bought(product)
     session.add(item)
     session.commit()
     return RedirectResponse(f"/wardrobe/{item.id}", status_code=303)

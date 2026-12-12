@@ -9,15 +9,29 @@
   <a class="card" href="/lookbook"><strong>{{ counts.lookbook }}</strong><span class="muted">lookbook photos</span></a>
 </div>
 
+{% if not item_count %}
+<section class="card onboarding">
+  <h2>Your wardrobe is empty</h2>
+  <p>Looks and the buy list work without it. Add the clothes you own to unlock the rest: “you already own this” on looks, recreating a look with your clothes, outfit ideas, the lookbook and selling.</p>
+  <div class="row">
+    <a class="button" href="/wardrobe/new">Add your first piece</a>
+    <a class="button secondary" href="/inspirations">Keep shopping looks</a>
+  </div>
+  <p class="muted small">Tip: start with ten basics you wear most — a photo and a name are enough.</p>
+</section>
+{% endif %}
+
 <div class="row" style="margin: 1rem 0">
-  <a class="button" href="/wardrobe/new">Add clothes</a>
-  <a class="button secondary" href="/inspirations">Add an inspiration</a>
-  <a class="button secondary" href="/outfits/suggest">What should I wear?</a>
+  <a class="button{{ ' secondary' if not item_count }}" href="/buy">Buy list</a>
+  <a class="button secondary" href="/inspirations">Add a look</a>
+  {% if item_count %}<a class="button secondary" href="/wardrobe/new">Add clothes</a>
+  <a class="button secondary" href="/outfits/suggest">What should I wear?</a>{% endif %}
   {% if ai_enabled() %}<a class="button secondary" href="/stylist">Ask the stylist</a>{% endif %}
 </div>
 
 {% if deals %}
 <h2>Deals on things you track</h2>
+<p class="muted small"><a href="/shopping?promo=real">Real deals only →</a></p>
 <div class="grid">{% for p in deals %}{{ product_card(p) }}{% endfor %}</div>
 {% endif %}
 

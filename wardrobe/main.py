@@ -6,13 +6,17 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from wardrobe import look, pricing
 from wardrobe.config import get_settings
 from wardrobe.db import init_db
 from wardrobe.routers import (
+    buy,
     home,
     inspirations,
     lookbook,
     outfits,
+    profile,
+    searches,
     selling,
     shopping,
     stylist,
@@ -23,7 +27,11 @@ from wardrobe.routers import (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    look.resume()  # looks left unfinished by a previous run
+    stop_checks = pricing.start_auto_checks(get_settings().price_check_hours)
     yield
+    if stop_checks:
+        stop_checks.set()
 
 
 def create_app() -> FastAPI:
@@ -36,10 +44,13 @@ def create_app() -> FastAPI:
     app.include_router(wardrobe.router)
     app.include_router(inspirations.router)
     app.include_router(shopping.router)
+    app.include_router(buy.router)
     app.include_router(outfits.router)
     app.include_router(lookbook.router)
     app.include_router(selling.router)
     app.include_router(stylist.router)
+    app.include_router(profile.router)
+    app.include_router(searches.router)
     app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
     @app.get("/health")

@@ -11,6 +11,12 @@ from wardrobe.web import SessionDep, templates
 router = APIRouter(tags=["home"])
 
 
+def top_deals(session, count: int = 4):
+    """Real deals first, then other markdowns; raised "regular" prices are left out."""
+    deals = [p for p in current_deals(session) if p.promo != "inflated"]
+    return sorted(deals, key=lambda p: p.promo != "real")[:count]
+
+
 @router.get("/")
 def home(request: Request, session: SessionDep):
     def count(model, *where) -> int:
@@ -27,7 +33,7 @@ def home(request: Request, session: SessionDep):
                 "inspirations": count(Inspiration),
                 "lookbook": count(LookPhoto),
             },
-            "deals": current_deals(session, 4),
+            "deals": top_deals(session),
             "unworn": session.exec(select(Item).where(owned, Item.times_worn == 0).limit(8)).all(),
         },
     )

@@ -1,0 +1,7 @@
+{# Progress banner of a look being processed. It polls /progress, which answers with this
+   fragment while the stage is unchanged and asks htmx to reload the page otherwise. #}
+<div class="banner" hx-get="/inspirations/{{ inspiration.id }}/progress?seen={{ inspiration.status.value }}" hx-trigger="every 4s" hx-swap="outerHTML">
+  <span class="spinner"></span><span>{{ inspiration.status_detail or 'Waiting to start' }} — this page updates by itself.</span>
+  <span class="spacer"></span>
+  <form method="post" action="/inspirations/{{ inspiration.id }}/cancel"><button class="ghost small">Cancel</button></form>
+</div>

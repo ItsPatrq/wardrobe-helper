@@ -3,23 +3,44 @@
 import re
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
-from fastapi import Depends, Form, HTTPException
+from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from sqlmodel import Session
 
+from wardrobe import jobs, limits
 from wardrobe.ai import NOT_CONFIGURED, ai_enabled
+from wardrobe.buying import best_offer
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
-from wardrobe.models import Category, Condition, Formality, ItemStatus, ListingStatus, Season
+from wardrobe.models import (
+    Category,
+    Condition,
+    Formality,
+    Gender,
+    ItemStatus,
+    ListingStatus,
+    LookStatus,
+    Match,
+    Season,
+)
 from wardrobe.storage import thumb_of
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+STYLESHEET = Path(__file__).parent / "static" / "style.css"
+
+
+def asset_version() -> int:
+    """Changes whenever the stylesheet does, so browsers never keep an outdated copy."""
+    return STYLESHEET.stat().st_mtime_ns
+
+
 templates.env.globals.update(
     settings=get_settings,
+    asset_version=asset_version,
     ai_enabled=ai_enabled,
     ai_not_configured=NOT_CONFIGURED,
     categories=list(Category),
@@ -28,8 +49,167 @@ templates.env.globals.update(
     conditions=list(Condition),
     statuses=list(ItemStatus),
     listing_statuses=list(ListingStatus),
+    LookStatus=LookStatus,
+    Match=Match,
+    Gender=Gender,
 )
 templates.env.filters["thumb"] = thumb_of
+
+
+def required_for(piece) -> list[str]:
+    """Shops the piece's last search had to cover (fewer for a quick search)."""
+    from wardrobe.shopping import MODES, THOROUGH, required_sources
+
+    return [shop.name for shop in required_sources(MODES.get(piece.searched_with, THOROUGH))]
+
+
+def missed_sources(piece, required: list[str] | None = None) -> list[str]:
+    """Required shops the piece's last product search did not report covering."""
+    checked = {name.strip().lower() for name in piece.sources_checked.split(",") if name.strip()}
+    if required is None:
+        required = required_for(piece)
+    return [name for name in required if name.lower() not in checked]
+
+
+IMAGE_SEARCHES = [
+    ("Google Images", "https://www.google.com/search?tbm=isch&q={query}"),
+    ("Pinterest", "https://www.pinterest.com/search/pins/?q={query}"),
+]
+
+
+def manual_search(piece) -> dict:
+    """Names to search by and search links for finding a piece by hand.
+
+    Each link keeps ``{query}`` so the page can swap in the name the owner picks.
+    """
+    from wardrobe.shops import shops_for
+
+    s = get_settings()
+    terms = [t.strip() for t in piece.search_terms.split("|") if t.strip()]
+    for extra in (piece.search_query_local, piece.search_query, piece.name):
+        if extra and extra.casefold() not in {t.casefold() for t in terms}:
+            terms.append(extra)
+    shops = [(shop.name, shop.search_url) for shop in shops_for(s.country, s.shops_file)]
+    return {"terms": terms, "shops": shops, "images": IMAGE_SEARCHES}
+
+
+def plan_usage() -> list[dict]:
+    """The subscription's 5-hour and weekly limits for the header: % used, reset time."""
+    now = limits.latest()
+    return [
+        {"name": label, "percent": round(now[key] * 100), "resets": limits.reset_in(key)}
+        for key, label in zip(limits.WINDOWS, ("5 h", "week"), strict=True)
+        if key in now
+    ]
+
+
+def active_searches() -> int:
+    return sum(job.active for job in jobs.all_jobs())
+
+
+templates.env.globals.update(
+    required_for=required_for,
+    missed_sources=missed_sources,
+    plan_usage=plan_usage,
+    manual_search=manual_search,
+    active_searches=active_searches,
+    jobs_for=jobs.active_for,
+    usage_since=limits.used_since,
+)
+
+
+CURRENCY_SYMBOLS = {"PLN": "zł", "EUR": "€", "USD": "$", "GBP": "£"}
+
+
+def format_money(value: float | None, currency: str = "") -> str:
+    """A price as people read it locally: "1 234,56 zł" in Polish, "1234.56 USD" otherwise."""
+    if value is None:
+        return "—"
+    if get_settings().language != "pl":
+        return f"{value:.2f} {currency}".strip()
+    whole, cents = f"{value:,.2f}".split(".")
+    number = f"{whole.replace(',', '\u00a0')},{cents}"
+    return f"{number}\u00a0{CURRENCY_SYMBOLS.get(currency, currency)}".strip()
+
+
+def wardrobe_count() -> int:
+    """Owned items (pages that need clothes to work from are hidden while it is 0)."""
+    from sqlalchemy import func
+    from sqlmodel import select
+
+    from wardrobe.db import get_engine
+    from wardrobe.models import Item, ItemStatus
+
+    with Session(get_engine()) as session:
+        return session.exec(
+            select(func.count()).select_from(Item).where(Item.status == ItemStatus.OWNED)
+        ).one()
+
+
+def days_ago(moment) -> str:
+    """ "today", "1 day ago", "12 days ago" """
+    from wardrobe.models import utcnow
+
+    if moment is None:
+        return ""
+    if moment.tzinfo is None:
+        moment = moment.astimezone()
+    days = (utcnow() - moment).days
+    return "today" if days < 1 else f"{days} day{'s' if days != 1 else ''} ago"
+
+
+def price_chart(product, width: int = 560, height: int = 180) -> dict | None:
+    """Points and guide lines for a product's price history chart (None below 2 points).
+
+    The 30-day lowest the discount is judged by is drawn as a dashed line: a "sale"
+    price above it is a raised regular price, visible at a glance.
+    """
+    history = list(product.history)
+    if len(history) < 2:
+        return None
+    reference = product.promo_reference
+    values = [p.price for p in history] + ([reference[0]] if reference else [])
+    low, high = min(values), max(values)
+    span = (high - low) or 1
+    pad_x, pad_y = 8, 14
+    first, last = history[0].checked_at.timestamp(), history[-1].checked_at.timestamp()
+    duration = (last - first) or 1
+
+    def x(moment) -> float:
+        return round(pad_x + (moment.timestamp() - first) / duration * (width - 2 * pad_x), 1)
+
+    def y(price: float) -> float:
+        return round(height - pad_y - (price - low) / span * (height - 2 * pad_y), 1)
+
+    points = [
+        {"x": x(p.checked_at), "y": y(p.price), "price": p.price, "verified": p.verified,
+         "date": p.checked_at.strftime("%Y-%m-%d %H:%M")}
+        for p in history
+    ]  # fmt: skip
+    return {
+        "width": width,
+        "height": height,
+        "line": " ".join(f"{p['x']},{p['y']}" for p in points),
+        "points": points,
+        "reference": {"y": y(reference[0]), "price": reference[0], "source": reference[1]}
+        if reference
+        else None,
+        "low": low,
+        "high": high,
+        "low_y": y(low),
+        "high_y": y(high),
+    }
+
+
+templates.env.globals.update(
+    price_chart=price_chart,
+    wardrobe_count=wardrobe_count,
+    best_offer=best_offer,
+    usage_estimate=jobs.estimate,
+)
+templates.env.filters["money"] = format_money
+templates.env.filters["days_ago"] = days_ago
+templates.env.filters["duration"] = lambda seconds: f"{seconds // 60}:{seconds % 60:02d}"
 
 
 def link_items(text: str) -> Markup:
@@ -49,6 +229,17 @@ def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:
     if obj is None:
         raise HTTPException(status_code=404, detail=f"{model.__name__} not found")
     return obj
+
+
+RELOAD = {"HX-Refresh": "true"}  # htmx reloads the whole page
+
+
+def back_to(request: Request, fallback: str) -> str:
+    """The page the request came from (same site only), else ``fallback``."""
+    referer = urlparse(request.headers.get("referer", ""))
+    if referer.netloc == request.url.netloc and referer.path.startswith("/"):
+        return referer.path + (f"?{referer.query}" if referer.query else "")
+    return fallback
 
 
 def redirect(url: str, error: str | None = None) -> RedirectResponse:

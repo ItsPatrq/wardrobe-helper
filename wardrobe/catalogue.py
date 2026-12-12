@@ -32,8 +32,13 @@ def current_deals(session: Session, limit: int | None = None) -> list[Product]:
     query = (
         select(Product)
         # 0.995: discounts that round to 0% are not deals
-        .where(col(Product.tracked), col(Product.price) < reference * 0.995)
+        .where(
+            col(Product.tracked),
+            Product.photo_rejection == "",
+            col(Product.price) < reference * 0.995,
+        )
         .order_by(Product.price / reference)
+        .options(selectinload(Product.history))
         .limit(limit)
     )
     return list(session.exec(query).all())
@@ -103,8 +108,11 @@ def deals_block(session: Session, limit: int = 10) -> str:
 
 
 def owner_block() -> str:
+    from wardrobe.profile import load_summary
+
     s = get_settings()
     return tagged("owner", [
         f"name: {s.owner_name}", f"sizes: {s.owner_sizes}",
         f"style notes: {s.owner_style_notes}", f"country: {s.country}, currency: {s.currency}",
+        *load_summary(),
     ])  # fmt: skip

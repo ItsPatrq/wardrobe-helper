@@ -41,7 +41,8 @@ def test_cli_import_inspirations(tmp_path, capsys, session):
     photo.write_bytes(png_bytes((100, 200)))
     main(["import-inspirations", str(photo), "--source", "instagram", "--analyze"])
     out = capsys.readouterr().out
-    assert "Added look.png as inspiration #1 — 0 pieces" in out
+    assert "AI is not configured" in out
+    assert "Added look.png as inspiration #1 — saved" in out
     session.expire_all()
     assert session.get(Inspiration, 1).source == "instagram"
 
@@ -53,3 +54,19 @@ def test_dashboard_counts(client, session):
     session.commit()
     page = client.get("/").text
     assert "items owned" in page and "Unworn shirt" in page
+
+
+def test_enum_column_defaults_use_member_names():
+    """SQLAlchemy stores enum members by name, so added columns must default to names."""
+    from wardrobe.db import sql_default
+    from wardrobe.models import LookStatus, Match
+
+    assert sql_default(Match.SIMILAR) == " DEFAULT 'SIMILAR'"
+    assert sql_default(LookStatus.IDLE) == " DEFAULT 'IDLE'"
+    assert sql_default("it's") == " DEFAULT 'it''s'"
+
+
+def test_stylesheet_url_changes_with_the_file(client):
+    from wardrobe.web import asset_version
+
+    assert f"style.css?v={asset_version()}" in client.get("/wardrobe").text
