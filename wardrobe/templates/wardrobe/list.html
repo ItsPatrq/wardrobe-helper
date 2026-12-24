@@ -3,7 +3,7 @@
 {% block title %}Wardrobe{% endblock %}
 {% macro filter_url(cat) %}/wardrobe?{{ {'q': q, 'category': cat, 'status': status}|urlencode }}{% endmacro %}
 {% block content %}
-{% if added %}{{ flash('%d item%s added'|format(added|length, '' if added|length == 1 else 's'), undo={'url': '/wardrobe/import/undo', 'values': {'ids': added|join(',')}, 'page': true}) }}{% endif %}
+{% if added %}{{ flash('%d item%s added%s'|format(added|length, '' if added|length == 1 else 's', ', %d left to check'|format(new_items()) if new_items() else ''), undo={'url': '/wardrobe/import/undo', 'values': {'ids': added|join(',')}, 'page': true}) }}{% endif %}
 <div class="row spread">
   <h1>My wardrobe</h1>
   <div class="row head-actions"><a class="button" href="/wardrobe/new">Add item</a><a class="button secondary" href="/wardrobe/import">Add many photos</a></div>

@@ -164,7 +164,7 @@
       var needs = row.querySelector("[data-needs]");
       needs.hidden = Boolean(kind && name) || "waiting" in row.dataset;
       needs.textContent = kind ? "Needs a name" : name ? "Needs a kind" : "Needs a kind and a name";
-      var ticked = row.querySelector("[name=draft]").checked;
+      var box = row.querySelector("[name=draft]"), ticked = box.checked && !box.disabled;
       if (kind && name && ticked) ready += 1;
       row.classList.toggle("settled", Boolean(kind && name && ticked));
       if (name || !("waiting" in row.dataset)) row.querySelector("[data-show=name]").textContent = name || "No name yet";
@@ -190,7 +190,9 @@
     var data = new FormData(), tick = !input.dataset.field;
     if (tick) data.append("tick-" + input.value, input.checked ? "1" : "");
     else {
-      row.querySelector("[name=draft]").checked = true; // looked at by the owner
+      var box = row.querySelector("[name=draft]"); // looked at by the owner
+      box.disabled = false;
+      box.checked = true;
       data.append(input.name, input.value);
     }
     count();
@@ -242,14 +244,13 @@
       var page = new DOMParser().parseFromString(html, "text/html");
       var state = page.getElementById("import-state");
       if (!state) return location.reload();
-      if ("working" in state.dataset) check.querySelectorAll(".draft[data-waiting]").forEach(function (row) {
+      check.querySelectorAll(".draft[data-waiting]").forEach(function (row) {
         var fresh = page.getElementById(row.id);
         if (!fresh || "waiting" in fresh.dataset || row.contains(document.activeElement)) return;
         fresh.querySelector(".draft-body").open = row.querySelector(".draft-body").open;
-        row.replaceWith(document.adoptNode(fresh));
+        row.replaceWith(document.importNode(fresh, true)); // a copy: sort() needs the whole page
       });
-      else if (typing()) return; // sorted at the next look after that
-      else sort(page);
+      if (!("working" in state.dataset) && !typing()) sort(page);
       document.getElementById("import-state").replaceWith(document.adoptNode(state));
       document.querySelector(".topbar-end").replaceWith(document.adoptNode(page.querySelector(".topbar-end"))); // "1 running"
       count();

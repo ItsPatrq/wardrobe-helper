@@ -4,6 +4,7 @@
 {% block content %}
 {{ error_banner(error, 'Your notes are saved, but the stylist did not answer: ') }}
 {% if saved %}<p class="banner good" role="status">Saved.</p>{% endif %}
+<p class="back"><a href="/lookbook">← Lookbook</a></p>
 <div class="detail">
   <div class="look-hero">{{ photo(look.photo, 'You on ' ~ look.taken_on|long_date) }}</div>
   <div>

@@ -108,7 +108,9 @@ async def add(request: Request, session: SessionDep):
     form = await request.form()
     first_steps = starting()
     clothes.save_fields(session, form, typed=False)
-    items = clothes.add_items(session, [int(n) for n in form.getlist("draft") if str(n).isdigit()])
+    # Without a name on the page the AI answered after it was shown: not checked by anyone.
+    seen = [int(n) for n in form.getlist("draft") if str(form.get(f"name-{n}", "")).strip()]
+    items = clothes.add_items(session, seen)
     if not items:
         return redirect(clothes.CHECK_URL, "Nothing added yet: each item needs a kind and a name.")
     added = ",".join(str(item.id) for item in items)

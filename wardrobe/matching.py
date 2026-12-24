@@ -18,8 +18,23 @@ def tokens(*texts: str) -> set[str]:
 
 LIGHT, DARK = {"light", "pale"}, {"dark", "deep"}
 SHADES = LIGHT | DARK | {"mid", "very", "bright", "off", "heather", "washed", "wash"}
-PATTERNS = {"plaid", "check", "checked", "striped", "stripes", "camo", "floral", "flannel"}
-MATERIALS = {"leather", "suede", "denim", "down", "puffer", "wool", "fleece", "shearling"}
+MATERIALS = {
+    "leather", "suede", "denim", "down", "puffer", "wool", "fleece", "shearling",
+    "cotton", "nylon", "corduroy", "polyester",
+}  # fmt: skip
+PATTERNS = (
+    {"plaid", "check", "checked", "flannel"}, {"striped", "stripes"}, {"camo"}, {"floral"},
+)  # fmt: skip
+SLEEVELESS = {"sleeveless", "tank"}
+# Words that make two things of one kind different ones, when both names have such a word.
+STYLES = (
+    {"hoop"}, {"stud"}, {"western", "cowboy"}, {"derby", "lace"}, {"chelsea"},
+    {"harness", "engineer", "biker"}, {"combat", "hiking"},
+)  # fmt: skip
+
+
+def groups_in(words: set[str], groups: Iterable[set[str]]) -> set[int]:
+    return {number for number, group in enumerate(groups) if words & group}
 
 
 def kind_words(thing: Item | PieceBase) -> set[str]:
@@ -43,11 +58,19 @@ def likely_same(piece: PieceBase, item: Item) -> bool:
         return False
     if (colour & LIGHT and own & DARK) or (colour & DARK and own & LIGHT):
         return False
-    words = tokens(piece.name, piece.material), tokens(item.name, item.material)
-    if bool(words[0] & PATTERNS) != bool(words[1] & PATTERNS):
+    name, own_name = tokens(piece.name), tokens(item.name)
+    if groups_in(name, PATTERNS) != groups_in(own_name, PATTERNS):
         return False
-    made_of = [w & MATERIALS for w in words]
-    return piece.category != Category.OUTERWEAR or not all(made_of) or bool(made_of[0] & made_of[1])
+    if bool(name & SLEEVELESS) != bool(own_name & SLEEVELESS):
+        return False
+    style, own_style = groups_in(name, STYLES), groups_in(own_name, STYLES)
+    if style and own_style and not style & own_style:
+        return False
+    if piece.category != Category.OUTERWEAR:
+        return True
+    made_of = (name | tokens(piece.material)) & MATERIALS
+    own_made_of = (own_name | tokens(item.material)) & MATERIALS
+    return not made_of or not own_made_of or bool(made_of & own_made_of)
 
 
 def owned_like(piece: PieceBase, matches: Iterable[Item]) -> Item | None:

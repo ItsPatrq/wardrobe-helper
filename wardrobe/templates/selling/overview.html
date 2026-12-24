@@ -4,7 +4,7 @@
 {% block content %}
 <h1>Selling</h1>
 {% if not items and not listings %}
-<div class="card empty"><p>Add clothes first, then sell what you no longer wear.</p><a class="button" href="/wardrobe/new">Add item</a></div>
+<div class="card empty"><p>Add clothes first, then sell what you no longer wear.</p><a class="button" href="/wardrobe/import">Add many photos</a></div>
 {% else %}
 <p class="muted">Your wardrobe could sell for about <strong>{{ money(total, settings().currency) }}</strong>.</p>
 

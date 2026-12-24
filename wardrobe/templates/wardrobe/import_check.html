@@ -25,7 +25,7 @@
     {% set waiting = working and not d.described %}
     {% set label = d.name or 'photo %d' % loop.index %}
     <li id="draft-{{ d.id }}" class="draft"{% if waiting %} data-waiting{% endif %}>
-      <label class="draft-tick"><input type="checkbox" name="draft" value="{{ d.id }}"{{ ' checked' if d.include }} aria-label="Add {{ label }}"></label>
+      <label class="draft-tick"><input type="checkbox" name="draft" value="{{ d.id }}"{{ ' checked' if d.include }}{{ ' disabled' if waiting }} aria-label="Add {{ label }}"></label>
       <a class="draft-photo" href="/media/{{ d.photo }}" data-zoom title="See the photo large"><img src="/media/{{ d.photo|thumb }}" alt="{{ label }}" loading="lazy"></a>
       <details class="draft-body"{% if group == 'doubtful' %} open{% endif %}>
         <summary><span class="draft-sum"><strong data-show="name">{{ d.name or ('Recognising…' if waiting else 'No name yet') }}</strong><span class="muted small" data-show="rest">{{ [d.category.value|capitalize if d.category, d.size]|select|join(' · ') }}</span>

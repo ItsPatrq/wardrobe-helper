@@ -803,3 +803,32 @@ def test_decide_mode_says_what_one_owns_already(client, session):
     assert "You own one like this" in client.get("/buy/decide").text
     look = client.get(f"/inspirations/{piece.inspiration_id}").text
     assert "own-hint" in look and "Use mine" in look
+
+
+def test_things_of_another_style_are_not_like_mine():
+    def same(name, own, category="shoes", colour="brown"):
+        piece = InspirationPiece(name=name, color=colour, category=category, inspiration_id=1)
+        return likely_same(piece, Item(name=own, color=colour, category=category))
+
+    assert not same("Leather harness boots", "Western boots with Cuban heel")
+    assert same("Leather boots", "Western boots with Cuban heel")
+    assert not same("Diamond stud earring", "Small hoop earring", "accessory", "silver")
+    assert not same("Striped shirt", "Plaid flannel shirt", "top", "blue")
+    assert not same("Sleeveless T-shirt", "Knitted T-shirt", "top", "navy")
+    assert not same("Cotton zip jacket", "Leather zip jacket", "outerwear", "black")
+
+
+def test_buying_one_after_all_puts_it_on_the_list(client, session):
+    piece = add_pieces(session, 1)[0]
+    item = Item(name="Old tee", category=piece.category, color="white")
+    session.add(item)
+    session.commit()
+    url = f"/inspirations/pieces/{piece.id}/owned"
+    client.post(url, data={"item_id": item.id}, headers=HTMX)
+    page = client.get(f"/inspirations/{piece.inspiration_id}").text
+    assert '<input type="hidden" name="to" value="want"><button class="ghost small">Buy one' in page
+    done = event_of(client.post(url, data={"to": "want"}, headers=HTMX))
+    session.expire_all()
+    assert piece.decision == Decision.WANT and done["text"] == f"Wanted: {piece.name}"
+    page = client.get(f"/inspirations/{piece.inspiration_id}").text
+    assert "You own one like this" not in page and "Use mine" in page

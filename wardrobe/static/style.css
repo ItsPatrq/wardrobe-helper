@@ -829,3 +829,7 @@ html:has(.save-bar:not([hidden])) .toast { bottom: 5rem; }
 .skip-link { position: absolute; left: .75rem; top: .5rem; z-index: 60; padding: .6rem 1rem; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-fg); transform: translateY(-200%); }
 .skip-link:focus { transform: none; }
 main:focus { outline: none; }
+button:disabled:not([data-label]) { opacity: .45; cursor: default; }
+.row.spread + .grid, .row.spread + .card.empty { margin-top: 1rem; }
+[data-decided]:not([data-decided="none"]) :is(.own-hint, .is-yours) { display: none; }
+@media (max-width: 389px) { .topbar nav a, .nav-more > summary { padding-inline: .35rem; } }

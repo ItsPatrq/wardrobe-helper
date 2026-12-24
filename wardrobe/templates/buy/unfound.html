@@ -3,7 +3,7 @@
 {% block title %}Not found yet{% endblock %}
 {% block content %}
 {{ error_banner(request.query_params.get('error')) }}
-<p><a href="/buy">← Buy list</a></p>
+<p class="back"><a href="/buy">← Buy list</a></p>
 <header class="page-head">
   <h1>Not found yet</h1>
   {% if count %}<p class="lede">{{ count }} piece{{ '' if count == 1 else 's' }} were searched, but there is nothing to buy: no offer, or none in your size. Pick the ones worth a deeper search; they run one after another, and a usage limit pauses the queue until the window resets.</p>{% endif %}

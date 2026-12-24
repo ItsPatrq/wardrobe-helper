@@ -75,7 +75,8 @@ def test_the_ai_fills_in_and_the_owner_adds(client, session, ai):
     assert (job.title, job.stage) == ("Your clothes (5 photos)", "done")
     first, *others = clothes.drafts(session)
     assert (first.name, first.size, first.ready) == ("Navy linen shirt", "S", True)
-    data = {"draft": [d.id for d in others], f"name-{others[0].id}": "My blue shirt"}
+    data = {"draft": [d.id for d in others]} | {f"name-{d.id}": d.name for d in others}
+    data[f"name-{others[0].id}"] = "My blue shirt"
     added = client.post("/wardrobe/import/add", data=data, follow_redirects=False)
     assert added.headers["location"].startswith(
         "/?done=items&added="
@@ -195,3 +196,22 @@ def test_rows_to_look_at_come_first(client, session, ai):
     page = client.get("/wardrobe/import/check").text
     order = [page.index(f'id="draft-{d.id}"') for d in clothes.drafts(session)]
     assert order[1] == min(order) and "to look at" in page and "look right" in page
+
+
+def test_a_row_still_waiting_on_the_page_is_not_added(client, session, ai):
+    """The AI may answer between two looks of the page: nobody has checked that item."""
+    for shade in range(4):
+        upload(client, picture(shade))
+    first, late, *_ = clothes.drafts(session)
+    data = {"draft": [first.id, late.id], f"name-{first.id}": first.name, f"name-{late.id}": ""}
+    client.post("/wardrobe/import/add", data=data)
+    session.expire_all()
+    assert len(session.exec(select(Item)).all()) == 1 and clothes.count_drafts(session) == 3
+
+
+def test_a_row_the_ai_looks_at_cannot_be_ticked_yet(client, session, monkeypatch):
+    clothes.add_photo(session, picture(1))
+    url = "/wardrobe/import/check"
+    assert "disabled aria-label" not in client.get(url).text
+    monkeypatch.setattr(clothes, "running_job", lambda: jobs.Job(1, "clothes", "x", url))
+    assert "disabled aria-label" in client.get(url).text

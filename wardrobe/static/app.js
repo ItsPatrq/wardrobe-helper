@@ -134,14 +134,16 @@
   function focusAfter(row, next, value) {
     var link = value === "bought" && !toast.hidden && toast.querySelector("a.toast-action"); // "Add to wardrobe"
     var name = next && next.querySelector(".buy-name a");
+    if (!link && !next) name = document.querySelector(".chip.active"); // the list is empty now
     if (link) link.focus();
     else if (value === "bought" || row.matches(".shop-row")) { if (name) name.focus(); }
-    else focusDecision(next, value);
+    else if (next) focusDecision(next, value);
+    else if (name) name.focus();
   }
 
   function leave(row) {
     if (row.hidden) return;
-    var next = rowsAfter(row)[0];
+    var next = rowsAfter(row)[0] || all(".buy-row:not([hidden]):not(.leaving)").filter(function (other) { return other !== row; }).pop();
     var focus = pressed && pressed.keyboard ? pressed.value : null;
     row.classList.add("leaving");
     setTimeout(function () {
@@ -415,7 +417,12 @@
 
   // ---- A menu opened near the edge of the screen is brought into view ----
   document.addEventListener("toggle", function (event) {
-    if (event.target.matches("details.split-more[open]")) event.target.querySelector(".menu").scrollIntoView({ block: "nearest" });
+    if (!event.target.matches("details.split-more[open]")) return;
+    var menu = event.target.querySelector(".menu");
+    menu.style.left = "";
+    var box = menu.getBoundingClientRect(), over = box.right + 8 - document.documentElement.clientWidth;
+    if (over > 0) menu.style.left = menu.offsetLeft - Math.min(over, box.left - 8) + "px";
+    menu.scrollIntoView({ block: "nearest" });
   }, true);
 
   // ---- Menus close on a click elsewhere and on Escape ----

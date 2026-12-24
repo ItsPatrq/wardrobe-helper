@@ -7,6 +7,7 @@
 {% block content %}
 {{ error_banner(error) }}
 {% if just_sold %}{{ flash('Marked as sold' ~ (' for ' ~ money(paid, listing.currency) if paid else ''), undo={'url': '/selling/listings/%d/status' % listing.id, 'values': {'to': 'posted'}, 'page': true}) }}{% endif %}
+<p class="back"><a href="/selling">← Selling</a></p>
 <div class="detail">
   <div class="listing-photo">
     {{ photo(item.photo, item.name) }}

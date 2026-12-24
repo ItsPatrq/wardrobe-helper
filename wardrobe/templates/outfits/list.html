@@ -6,6 +6,7 @@
   <h1>Outfits</h1>
   <div class="row"><a class="button" href="/outfits/suggest">What to wear</a><a class="button secondary" href="/outfits/new">Build an outfit</a></div>
 </div>
+{% if outfits %}
 <div class="grid tight">
   {% for outfit in outfits %}
   <a class="card" href="/outfits/{{ outfit.id }}">
@@ -13,8 +14,9 @@
     <strong>{{ outfit.title }}</strong>
     <span class="muted small">{{ outfit.items|length }} items{% if outfit.times_worn %} · worn {{ outfit.times_worn }}×{% endif %}{% if outfit.rating %} · {{ '★' * outfit.rating }}{% endif %}</span>
   </a>
-  {% else %}
-  <p class="muted">No outfits yet. See what to wear for ideas, or build one yourself.</p>
   {% endfor %}
 </div>
+{% else %}
+<div class="card empty"><p>No outfits yet. See what to wear for ideas, or build one yourself.</p></div>
+{% endif %}
 {% endblock %}

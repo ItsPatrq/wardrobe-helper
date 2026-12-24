@@ -3,13 +3,14 @@
 {% block title %}{{ outfit.title }}{% endblock %}
 {% block content %}
 {% set name = outfit.title %}
+<p class="back"><a href="/outfits">← Outfits</a></p>
 <div class="detail">
   <div>{{ fit(outfit.items) }}</div>
   <div>
     <h1>{{ name }}</h1>
     <p class="muted">Worn {{ outfit.times_worn }}×{% if outfit.last_worn %}, last on {{ outfit.last_worn|long_date }}{% endif %}{% if outfit.occasion %} · {{ outfit.occasion }}{% endif %}{% if outfit.inspiration_id %} · <a href="/inspirations/{{ outfit.inspiration_id }}">the look it follows</a>{% endif %}</p>
     <div class="row item-actions">
-      {{ worn_button('/outfits/%d/worn' % outfit.id, outfit, 'Wear it today') }}
+      {{ worn_button('/outfits/%d/worn' % outfit.id, outfit, 'Wear this today') }}
       <a class="button secondary" href="/outfits/new?{{ item_query(outfit.items) }}">Copy and change</a>
       <form method="post" action="/outfits/{{ outfit.id }}/delete" onsubmit="return confirm({{ ('Delete the outfit “%s”? The clothes stay in your wardrobe.' % name)|tojson|forceescape }})"><button class="ghost danger">Delete</button></form>
     </div>

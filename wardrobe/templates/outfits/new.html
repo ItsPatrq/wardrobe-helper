@@ -2,6 +2,7 @@
 {% from "_macros.html" import error_banner, item_picker %}
 {% block title %}Build an outfit{% endblock %}
 {% block content %}
+<p class="back"><a href="/outfits">← Outfits</a></p>
 <h1>Build an outfit</h1>
 {{ error_banner(error) }}
 {% if items %}
@@ -15,6 +16,6 @@
   </div>
 </form>
 {% else %}
-<div class="card empty"><p>Your wardrobe is empty.</p><a class="button" href="/wardrobe/new">Add clothes first</a></div>
+<div class="card empty"><p>Your wardrobe is empty.</p><a class="button" href="/wardrobe/import">Add many photos</a></div>
 {% endif %}
 {% endblock %}

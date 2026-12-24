@@ -371,7 +371,8 @@ def own_piece(
         before = base.owned_item_id
         decide(piece, Decision(to) if to in list(Decision) else Decision.NONE)
         base.owned_item_id = None
-        text = f"To buy after all: {base.name}"
+        wanted = base.decision == Decision.WANT
+        text = f"{'Wanted' if wanted else 'Not using yours'}: {base.name}"
         undo["values"] = {"item_id": before or ""}
     session.add(base)
     session.commit()
