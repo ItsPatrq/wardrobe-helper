@@ -103,13 +103,15 @@ class Worn(SQLModel):
     def worn_today(self) -> bool:
         return self.last_worn == date.today()
 
-    def count_wear(self, day: date | None = None) -> None:
+    def count_wear(self, day: date | None = None) -> bool:
+        """Whether it counted (not when that day was counted already)."""
         day = day or date.today()
         if self.last_worn == day:
-            return
+            return False
         self.times_worn += 1
         if self.last_worn is None or day > self.last_worn:
             self.worn_before, self.last_worn = self.last_worn, day
+        return True
 
     def uncount_today(self) -> None:
         if self.worn_today:
@@ -157,6 +159,13 @@ class Item(ItemBase, Worn, table=True):
     @property
     def tag_list(self) -> list[str]:
         return split_csv(self.tags)
+
+    @property
+    def short_name(self) -> str:
+        """The last two words that name it: "cargo trousers" for "Brown wide-leg carpenter
+        cargo trousers, stonewashed"."""
+        name = re.split(r"[,(/]| with ", self.name)[0].split() or self.name.split()
+        return " ".join(name[-2:])
 
     @property
     def search_text(self) -> str:
@@ -399,6 +408,7 @@ class InspirationPiece(PieceBase, table=True):
 
 # Rejection reason of offers the owner turned down (the photo check gives its own).
 OWNER_REJECTED = "you: not like the photo"
+OWNER_GONE = "you: gone from the shop"
 
 
 class Match(StrEnum):
@@ -412,6 +422,8 @@ class Match(StrEnum):
 
 SIZED_CATEGORIES = (Category.TOP, Category.BOTTOM, Category.OUTERWEAR, Category.SHOES)
 BLOCKED_ERROR = re.compile(r"\b(401|403|429)\b|forbidden|blocks automatic", re.I)
+
+SECOND_HAND_FRESH = timedelta(days=3)
 
 NEW_MATCHES = (Match.EXACT, Match.SIMILAR, Match.BUDGET)
 ALTERNATIVE_MATCHES = (Match.SIMILAR, Match.BUDGET, Match.SECOND_HAND)
@@ -549,6 +561,14 @@ class Product(SQLModel, table=True):
         return self.piece is None or self.piece.base.category in SIZED_CATEGORIES
 
     @property
+    def may_be_gone(self) -> bool:
+        """A second-hand find sells once: after a few days without a check it may be gone."""
+        if self.match != Match.SECOND_HAND:
+            return False
+        checked = self.last_checked or self.created_at
+        return utcnow() - checked.astimezone() > SECOND_HAND_FRESH
+
+    @property
     def blocked(self) -> bool:
         """The shop refuses automatic price checks (the page answers 401/403/429)."""
         return bool(BLOCKED_ERROR.search(self.last_error))
@@ -622,15 +642,31 @@ class Outfit(Worn, table=True):
     )
     created_at: datetime = Field(default_factory=utcnow)
 
+    counted: str = ""  # ids of the items today's wear counted for, so its undo is exact
+
     items: list[Item] = Relationship(link_model=OutfitItem)
 
+    @property
+    def title(self) -> str:
+        """Its name, or else its two main pieces: "Quarter-zip sweatshirt + cargo trousers"."""
+        main = sorted(self.items, key=lambda i: WEAR_ORDER.index(i.category))
+        main = [i for i in main if i.category != Category.OUTERWEAR][:2] or main
+        text = self.name or " + ".join(i.short_name for i in main) or f"Outfit #{self.id}"
+        return text[0].upper() + text[1:]
+
     def wear(self, day: date | None = None) -> None:
-        for worn in (self, *self.items):
-            worn.count_wear(day)
+        counted = [str(item.id) for item in self.items if item.count_wear(day)]
+        if self.count_wear(day) and self.worn_today:
+            self.counted = ",".join(counted)
 
     def unwear(self) -> None:
-        for worn in (self, *self.items):
-            worn.uncount_today()
+        if self.worn_today:
+            counted = split_csv(self.counted)
+            for item in self.items:
+                if str(item.id) in counted:
+                    item.uncount_today()
+        self.uncount_today()
+        self.counted = ""
 
 
 class LookPhotoItem(SQLModel, table=True):

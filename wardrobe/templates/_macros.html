@@ -98,6 +98,17 @@
 </form>
 {% endmacro %}
 
+{# What just happened, after a page load: a toast, or without JavaScript a line of text. #}
+{% macro flash(text, link=none, undo=none) %}
+<p class="banner good" role="status" data-flash="{{ {'text': text, 'link': link, 'undo': undo}|tojson|forceescape }}">{{ text }}{% if link %} <a href="{{ link.href }}">{{ link.label }}</a>{% endif %}</p>
+{% endmacro %}
+
+{# The outfit worn today, which can be taken back. #}
+{% macro wearing_now(outfit) %}
+<div class="card wearing"><a href="/outfits/{{ outfit.id }}">{{ fit(outfit.items) }}<span><span class="small muted">Wearing today</span><strong>{{ outfit.title }}</strong></span></a>
+  <form method="post" action="/outfits/{{ outfit.id }}/worn"><input type="hidden" name="undo" value="1"><button class="linkish" aria-label="Undo wearing {{ outfit.title }}">Undo</button></form></div>
+{% endmacro %}
+
 {# "Wore it today": counts once a day; pressed by mistake, it can be taken back. #}
 {% macro worn_button(action, thing, label) %}
 {% if thing.worn_today %}<span class="row worn-today"><strong class="ok">✓ Worn today</strong><form method="post" action="{{ action }}"><input type="hidden" name="undo" value="1"><button class="linkish">Undo</button></form></span>
@@ -199,7 +210,7 @@
 {% set current = piece.base.decision.value %}
 <div class="decisions" data-piece="{{ piece.base.id }}" role="group" aria-label="Decision for {{ piece.name }}">
   {% for value, label, hint in [('want', 'Want', 'Put it on the buy list'), ('skip', 'Skip', 'Not interested: take it off the list to decide'), ('bought', 'Bought', 'Bought it: stop checking prices')] %}
-  <form method="post" action="/buy/pieces/{{ piece.id }}/decision" hx-post="/buy/pieces/{{ piece.id }}/decision" hx-swap="none" hx-sync="closest .decisions:queue last"><input type="hidden" name="to" value="{{ 'none' if current == value else value }}"><button class="chip decision {{ value }}{{ ' active' if current == value }}" data-value="{{ value }}" title="{{ hint }}" aria-pressed="{{ 'true' if current == value else 'false' }}">{{ label }}</button></form>
+  <form method="post" action="/buy/pieces/{{ piece.id }}/decision" hx-post="/buy/pieces/{{ piece.id }}/decision" hx-swap="none" hx-sync="closest .decisions:queue last"><input type="hidden" name="to" value="{{ 'none' if current == value else value }}"><button class="chip decision {{ value }}{{ ' active' if current == value }}" data-value="{{ value }}" title="{{ hint }}" aria-label="{{ label }}: {{ piece.name }}" aria-pressed="{{ 'true' if current == value else 'false' }}">{{ label }}</button></form>
   {% endfor %}
 </div>
 {% endmacro %}
@@ -222,7 +233,7 @@
 {% macro turned_down(piece) %}
 {% if piece.photo_rejected %}
 <details class="rejected">
-  <summary>Turned down: not like the photo ({{ piece.photo_rejected|length }})</summary>
+  <summary>Turned down or gone ({{ piece.photo_rejected|length }})</summary>
   <ul class="rejected-list">
     {% for p in piece.photo_rejected %}
     <li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }}</a> <span class="muted">· {{ p.shop }}: {{ p.photo_rejection }}</span>

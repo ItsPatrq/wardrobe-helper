@@ -48,6 +48,7 @@
       undo.addEventListener("click", function () {
         hideToast();
         if (detail.undo.run) return detail.undo.run();
+        if (detail.undo.page) return post(detail.undo.url, detail.undo.values);
         undoing = true;
         window.htmx.ajax("POST", detail.undo.url, { values: detail.undo.values, swap: "none" });
       });
@@ -55,6 +56,29 @@
     }
     toast.hidden = false;
     countDown();
+  }
+
+  function post(url, values) { // as a form would: the page that answers is shown
+    var form = document.createElement("form");
+    form.method = "post";
+    form.action = url;
+    Object.keys(values).forEach(function (name) {
+      var field = document.createElement("input");
+      field.type = "hidden";
+      field.name = name;
+      field.value = values[name];
+      form.appendChild(field);
+    });
+    document.body.appendChild(form);
+    form.submit();
+  }
+
+  // What the page before this one did. Reloading does not say it again.
+  var flash = document.querySelector("[data-flash]");
+  if (flash) {
+    flash.remove();
+    history.replaceState(history.state, "", location.pathname);
+    setTimeout(function () { showToast(JSON.parse(flash.dataset.flash)); });
   }
 
   var undoing = false; // the next event reports an undo: no "undo the undo" toast
@@ -114,6 +138,7 @@
       row.classList.remove("leaving");
       updateGroup(row);
       if (focus) focusDecision(next, focus);
+      refresh(all("[data-refresh-head]")); // how many are left in this shop, for how much
     }, 160);
   }
 
@@ -144,7 +169,7 @@
       else {
         row.hidden = false;
         updateGroup(row);
-        refresh([row]); // the "Add to wardrobe" button depends on the decision
+        refresh([row].concat(all("[data-refresh-head]"))); // the "Add to wardrobe" button depends on the decision
       }
     }
     if (d.summary) {
@@ -279,6 +304,30 @@
       button.textContent = "Copied";
       setTimeout(function () { button.textContent = button.dataset.was; }, 2000);
     }, function () { showToast({ text: "The browser did not allow copying. Select the text instead." }); });
+  });
+
+  // ---- Adding clothes: the photo is shown, the usual size filled in ----
+  all("input[data-preview]").forEach(function (input) {
+    input.addEventListener("change", function () {
+      var photo = input.parentNode.querySelector("img");
+      if (!input.files[0]) return;
+      photo.src = URL.createObjectURL(input.files[0]);
+      photo.hidden = false;
+      input.parentNode.querySelector("span").textContent = "Change photo";
+    });
+  });
+  all("[data-sizes]").forEach(function (kinds) {
+    var sizes = JSON.parse(kinds.dataset.sizes), size = kinds.closest("form").elements.size, filled = "";
+    kinds.addEventListener("change", function (event) {
+      if (size.value !== filled) return; // typed by the owner
+      size.value = filled = sizes[event.target.value] || "";
+    });
+  });
+  all("[data-invalid]").forEach(function (input) {
+    input.addEventListener("invalid", function () { input.setCustomValidity(input.dataset.invalid); });
+    input.addEventListener("change", function () {
+      all('[name="' + input.name + '"]', input.form).forEach(function (other) { other.setCustomValidity(""); });
+    });
   });
 
   // ---- Picking clothes: the picks stay in view, with what is missing ----

@@ -9,12 +9,28 @@ from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe import look
-from wardrobe.buying import blocked_shops
+from wardrobe.buying import best_offer, blocked_shops, shop_label
 from wardrobe.catalogue import current_deals
 from wardrobe.config import get_settings
-from wardrobe.models import OWNER_REJECTED, Inspiration, InspirationPiece, Match, Product
+from wardrobe.models import (
+    OWNER_GONE,
+    OWNER_REJECTED,
+    Inspiration,
+    InspirationPiece,
+    Match,
+    Product,
+)
 from wardrobe.pricing import PriceInfo, record_price, refresh, refresh_all, shop_name
-from wardrobe.web import SessionDep, back_to, event, from_htmx, get_or_404, redirect, templates
+from wardrobe.web import (
+    SessionDep,
+    back_to,
+    event,
+    format_money,
+    from_htmx,
+    get_or_404,
+    redirect,
+    templates,
+)
 
 router = APIRouter(prefix="/shopping", tags=["shopping"])
 
@@ -245,6 +261,14 @@ def delete_product(session: SessionDep, product_id: int):
     )
 
 
+def gone_text(product: Product) -> str:
+    best = best_offer(product.piece.base) if product.piece else None
+    if best is None:
+        return "Offer gone. There is no other one to buy"
+    price = format_money(best.local_total, get_settings().currency)
+    return f"Offer gone. Next best: {price} at {shop_label(best)}"
+
+
 def offer_event(name: str, product: Product, text: str, undo: str = ""):
     """Tell the page an offer was turned down or restored."""
     detail = {"product": product.id, "piece": product.piece and product.piece.base.id, "text": text}
@@ -254,20 +278,24 @@ def offer_event(name: str, product: Product, text: str, undo: str = ""):
 
 
 @router.post("/products/{product_id}/reject")
-def reject_product(request: Request, session: SessionDep, product_id: int):
-    """Not like the photo: hide the offer (it can be restored) and never offer that page
-    for the piece again."""
+def reject_product(
+    request: Request, session: SessionDep, product_id: int, gone: Annotated[bool, Form()] = False
+):
+    """Not like the photo, or gone from the shop: hide the offer (it can be restored) and
+    never offer that page for the piece again."""
     product = get_or_404(session, Product, product_id)
     if product.piece is not None:
         piece = product.piece.base
         if product.url not in piece.rejected:
             piece.rejected_urls = "\n".join([*piece.rejected, product.url])
             session.add(piece)
-    product.photo_rejection, product.tracked = OWNER_REJECTED, False
+    product.photo_rejection = OWNER_GONE if gone else OWNER_REJECTED
+    product.tracked = False
     session.add(product)
     session.commit()
     if from_htmx(request):
-        return offer_event("rejected", product, "Offer removed: not like the photo", "restore")
+        text = gone_text(product) if gone else "Offer removed: not like the photo"
+        return offer_event("rejected", product, text, "restore")
     back = f"/inspirations/{product.piece.inspiration_id}" if product.piece else "/shopping"
     return redirect(back_to(request, back))
 

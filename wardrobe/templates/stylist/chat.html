@@ -3,6 +3,7 @@
 {% block title %}{{ conversation.title or 'Stylist' }}{% endblock %}
 {% block content %}
 <p><a href="/stylist">← all conversations</a></p>
+<h1>{{ conversation.title or 'Stylist' }}</h1>
 <div class="chat">
   {% for m in conversation.messages %}
   <div class="bubble {{ m.role }}"{% if loop.last %} id="last"{% endif %}>{{ m.content|link_items }}</div>

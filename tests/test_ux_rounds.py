@@ -9,18 +9,26 @@ from sqlmodel import select
 
 from tests.test_ux import add_look, offer, tee
 from wardrobe import db, jobs, limits, pricing
+from wardrobe.bought import prefilled_item
+from wardrobe.buying import best_offer, buy_rows, grouped
 from wardrobe.models import (
+    OWNER_GONE,
     BodyProfile,
     Category,
     Decision,
     InspirationPiece,
     Item,
+    Listing,
+    ListingStatus,
+    Match,
     Outfit,
     PricePoint,
     Product,
+    utcnow,
 )
-from wardrobe.outfits import current_season, suggest
+from wardrobe.outfits import current_season, styles, suggest
 from wardrobe.pricing import PriceInfo
+from wardrobe.selling import draft_listing, listing_title
 from wardrobe.web import link_items, plan_usage
 
 HTMX = {"HX-Request": "true"}
@@ -328,9 +336,13 @@ def test_wearing_counts_once_a_day_and_can_be_taken_back(client, session):
     session.expire_all()
     assert (tee_.times_worn, shoes.times_worn, outfit.times_worn) == (4, 1, 1)
     assert "Worn today" in client.get(f"/wardrobe/{ids[1]}").text
+    # The tee was worn on its own first: only its own undo takes that back.
     client.post(f"/outfits/{ids[0]}/worn", data={"undo": "1"})
     session.expire_all()
-    assert (tee_.times_worn, tee_.last_worn, shoes.last_worn) == (3, earlier, None)
+    assert (tee_.times_worn, shoes.times_worn, shoes.last_worn) == (4, 0, None)
+    client.post(f"/wardrobe/{ids[1]}/worn", data={"undo": "1"})
+    session.expire_all()
+    assert (tee_.times_worn, tee_.last_worn) == (3, earlier)
     outfit.wear(earlier - timedelta(days=1))  # a lookbook photo from before
     assert (tee_.times_worn, tee_.last_worn) == (4, earlier)
 
@@ -392,3 +404,121 @@ def test_the_buy_list_reopens_through_the_piece_one_left_from(client, session, a
     pieces = add_pieces(session, 50)
     page = client.get(f"/buy?upto={pieces[34].id}").text
     assert page.count('class="buy-row"') == 45  # and ten more, to scroll it into place
+
+
+# ---- Round 4 ----
+
+
+def test_saving_a_listing_never_changes_its_status(client, session):
+    item = Item(name="Tee")
+    session.add(Listing(item=item, title="Tee", price=30, status=ListingStatus.POSTED))
+    session.commit()
+    page = client.get("/selling/listings/1").text
+    form = page[page.index('id="listing"') :]
+    first = form[form.index("<button") : form.index("</button>")]
+    assert "status" not in first and "formaction" not in first  # what Enter presses
+    client.post("/selling/listings/1", data={"title": "Tee", "price": "25"})
+    session.expire_all()
+    listing = session.get(Listing, 1)
+    assert (listing.status, listing.price) == (ListingStatus.POSTED, 25)
+    sold = client.post("/selling/listings/1", data={"title": "Tee", "price": 25, "status": "sold"})
+    assert "Marked as sold for 25" in sold.text
+    client.post("/selling/listings/1/status", data={"to": "posted"})
+    session.expire_all()
+    assert (listing.title, listing.status, item.status) == ("Tee", "posted", "listed")
+
+
+def test_wanted_pieces_are_a_shopping_list_by_shop(client, session, ai_on):
+    pieces = add_pieces(session, 3)
+    for piece, shop in zip(pieces, ("Vinted (seller a)", "OLX", "Vinted (seller b)"), strict=True):
+        piece.decision = Decision.WANT
+        piece.products[0].shop, piece.products[0].match = shop, Match.SECOND_HAND
+        piece.products[0].in_my_size = piece.products[0].verified = True
+        piece.products[0].last_checked = utcnow()
+    pieces[0].products[0].last_checked = utcnow() - timedelta(days=11)
+    session.commit()
+    rows = buy_rows(session)
+    assert [(shop, len(rows)) for shop, rows in grouped(rows, "shop")] == [
+        ("Vinted", 2),
+        ("OLX", 1),
+    ]
+    assert sorted(row.ready for row in rows) == [False, True, True]  # 11 days: may be gone
+    page = client.get("/buy?show=want").text
+    assert page.count('class="buy-row shop-row"') == 3 and ">Gone</button>" in page
+
+
+def test_a_gone_offer_makes_way_for_the_next_best(client, session, ai_on):
+    piece = add_pieces(session, 1)[0]
+    session.add(offer(piece, "https://b.pl/1", 90.0))
+    session.commit()
+    first = best_offer(piece)
+    answer = client.post(f"/shopping/products/{first.id}/reject", data={"gone": 1}, headers=HTMX)
+    detail = json.loads(answer.headers["hx-trigger"])["rejected"]
+    assert detail["text"].startswith("Offer gone. Next best: 90.00")
+    session.expire_all()
+    assert first.photo_rejection == OWNER_GONE and best_offer(piece).url == "https://b.pl/1"
+
+
+def test_adding_clothes_one_after_another(client, session):
+    session.add(BodyProfile(id=1, size_general="S", size_shoes_eu="41"))
+    session.commit()
+    page = client.get("/wardrobe/new").text
+    assert "checked" not in page and "&#34;shoes&#34;: &#34;41&#34;" in page
+    data = {"name": "Merino crew", "category": "top", "another": "1"}
+    page = client.post("/wardrobe", data=data).text
+    assert "Added Merino crew" in page and "Save and add another" in page
+
+
+def test_a_bought_piece_is_named_as_the_look_names_it():
+    piece = InspirationPiece(
+        name="Brown trousers", category="bottom", brand_guess="Dickies / Carhartt",
+        material="cotton twill (possibly cotton-nylon)",
+    )  # fmt: skip
+    product = Product(title="Vintage W32 Y2K Pants (used)", shop="Vinted", url="https://v.pl/1")
+    item = prefilled_item(piece, product, BodyProfile(size_general="S"))
+    assert (item.name, item.material, item.brand, item.size) == (
+        "Brown trousers", "cotton twill", "Dickies", "S",
+    )  # fmt: skip
+    assert (
+        "Vintage W32" in item.notes
+        and "Vintage" not in draft_listing(item, "OLX", None).description
+    )
+
+
+def test_listing_titles_are_cut_between_words_and_keep_the_size():
+    shoes = Item(
+        name="Metallic silver Y2K retro running sneakers with mesh", size="41",
+        brand="ASICS Gel-1130 / Nike",
+    )  # fmt: skip
+    assert listing_title(shoes) == "ASICS Gel-1130 Metallic silver Y2K retro running sneakers 41"
+    cap = Item(name="New Era 9FORTY cap", brand="New Era (MLB)")
+    assert listing_title(cap) == "New Era 9FORTY cap"
+
+
+def test_style_is_asked_only_when_there_is_a_choice():
+    kinds = (Category.TOP, Category.BOTTOM, Category.SHOES)
+    casual = [Item(id=n, name="x", category=c) for n, c in enumerate(kinds)]
+    assert styles(casual, None) == []
+    smart = [Item(id=9, name="x", category=Category.TOP, formality="smart-casual")]
+    assert styles(casual + smart, None) == ["casual", "smart-casual"]
+
+
+def test_outfits_are_named_after_their_main_pieces(client, session):
+    outfit = Outfit(items=[
+        Item(name="Brown wide-leg cargo trousers", category="bottom"),
+        Item(name="Tommy Hilfiger quarter-zip sweatshirt, charcoal", category="top"),
+        Item(name="Black leather jacket with collar", category="outerwear"),
+    ])  # fmt: skip
+    assert outfit.title == "Quarter-zip sweatshirt + cargo trousers"
+    session.add(outfit)
+    outfit.wear()
+    session.commit()
+    for page in ("/", "/outfits/suggest"):
+        assert "Wearing today" in client.get(page).text
+
+
+def test_implausible_measurements_are_not_saved(client, session):
+    page = client.post("/profile", data={"chest_cm": "9999", "foot_length_cm": "28"}).text
+    assert "Saved, except Chest" in page
+    profile = session.get(BodyProfile, 1)
+    assert (profile.chest_cm, profile.foot_length_cm) == (None, 28)

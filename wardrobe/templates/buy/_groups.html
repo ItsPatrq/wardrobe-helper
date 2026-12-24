@@ -1,7 +1,7 @@
 {% for title, rows in groups %}
 <section class="buy-group" data-group="{{ title }}">
-  <h2>{% if group == 'look' %}<a href="/inspirations/{{ rows[0].looks[0].id }}">{{ title }}</a>{% else %}{{ title|capitalize }}{% endif %}</h2>
-  <ul class="buy-rows">{% for row in rows %}{% include "buy/_row.html" %}{% endfor %}</ul>
+  <h2 id="head-{{ title|lower|replace(' ', '-') }}"{% if show == 'want' %} data-refresh-head{% endif %}>{% if group == 'look' %}<a href="/inspirations/{{ rows[0].looks[0].id }}">{{ title }}</a>{% elif group == 'shop' %}{{ title }}{% else %}{{ title|capitalize }}{% endif %}{% if show == 'want' %} <span class="count">{{ rows|length }} · {{ total(rows)|money(settings().currency) }}</span>{% endif %}</h2>
+  <ul class="{{ 'shop-rows' if show == 'want' else 'buy-rows' }}">{% for row in rows %}{% if show == 'want' %}{% include "buy/_shop_row.html" %}{% else %}{% include "buy/_row.html" %}{% endif %}{% endfor %}</ul>
 </section>
 {% endfor %}
 {% if next_after %}

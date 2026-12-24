@@ -20,6 +20,7 @@ from wardrobe.models import (
     OutfitItem,
     Product,
 )
+from wardrobe.profile import get_profile, usual_size
 from wardrobe.storage import NotAnImage, delete_media, save_image
 from wardrobe.web import SessionDep, get_or_404, templates
 
@@ -70,14 +71,24 @@ def new_item(
     session: SessionDep,
     piece_id: int | None = None,
     product_id: int | None = None,
+    added: int | None = None,
 ):
-    """Empty form, or pre-filled from a look's piece and/or a found product."""
+    """Empty form, or pre-filled from a look's piece and/or a found product. ``added``: the
+    item just saved with "Save and add another"."""
     piece, product = sources(session, piece_id, product_id)
+    profile = get_profile(session)
+    item = prefilled_item(piece, product, profile)
     return templates.TemplateResponse(
         request,
         "wardrobe/form.html",
-        {"item": prefilled_item(piece, product), "piece": piece, "product": product},
-    )
+        {"item": item, "piece": piece, "product": product, "usual_sizes": usual_sizes(profile),
+         "added": session.get(Item, added) if added else None},
+    )  # fmt: skip
+
+
+def usual_sizes(profile) -> dict[str, str]:
+    """The size the form fills in when a category is chosen."""
+    return {category.value: usual_size(profile, category) for category in Category}
 
 
 def form_again(request: Request, item: Item, error: str, piece=None, product=None):
@@ -85,7 +96,7 @@ def form_again(request: Request, item: Item, error: str, piece=None, product=Non
     return templates.TemplateResponse(
         request,
         "wardrobe/form.html",
-        {"item": item, "piece": piece, "product": product, "photo_error": error},
+        {"item": item, "piece": piece, "product": product, "photo_error": error, "usual_sizes": {}},
         status_code=400,
     )
 
@@ -98,6 +109,7 @@ def create_item(
     photo: PhotoUpload = None,
     piece_id: Annotated[int | None, Form()] = None,
     product_id: Annotated[int | None, Form()] = None,
+    another: Annotated[bool, Form()] = False,
 ):
     piece, product = sources(session, piece_id, product_id)
     try:
@@ -118,7 +130,8 @@ def create_item(
     mark_bought(product)
     session.add(item)
     session.commit()
-    return RedirectResponse(f"/wardrobe/{item.id}", status_code=303)
+    target = f"/wardrobe/new?added={item.id}" if another else f"/wardrobe/{item.id}"
+    return RedirectResponse(target, status_code=303)
 
 
 @router.get("/{item_id}")

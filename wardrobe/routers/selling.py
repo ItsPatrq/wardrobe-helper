@@ -104,7 +104,7 @@ def create_listing(session: SessionDep, item_id: int, data: TypedListing):
 
 
 @router.get("/listings/{listing_id}")
-def show_listing(request: Request, session: SessionDep, listing_id: int):
+def show_listing(request: Request, session: SessionDep, listing_id: int, sold: bool = False):
     listing = get_or_404(session, Listing, listing_id)
     places = marketplaces()
     return templates.TemplateResponse(
@@ -112,6 +112,7 @@ def show_listing(request: Request, session: SessionDep, listing_id: int):
         "selling/listing.html",
         {
             "listing": listing,
+            "just_sold": sold and listing.status == ListingStatus.SOLD,
             "item": listing.item,
             "marketplaces": places,
             "sell_url": next((m.sell_url for m in places if m.name == listing.platform), ""),
@@ -131,6 +132,15 @@ def update_listing(
     listing.sqlmodel_update(data.model_dump())
     if status is not None:
         listing.set_status(status)
+    session.commit()
+    sold = "?sold=1" if status == ListingStatus.SOLD else ""
+    return redirect(f"/selling/listings/{listing_id}{sold}")
+
+
+@router.post("/listings/{listing_id}/status")
+def change_status(session: SessionDep, listing_id: int, to: Annotated[ListingStatus, Form()]):
+    """Only the status, not the text (the undo of "It is sold")."""
+    get_or_404(session, Listing, listing_id).set_status(to)
     session.commit()
     return redirect(f"/selling/listings/{listing_id}")
 

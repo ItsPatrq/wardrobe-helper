@@ -6,6 +6,7 @@ unknown size or an unconfirmed price makes it less so. Pieces worn in several lo
 (shared pieces) appear once.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -70,9 +71,12 @@ class BuyRow:
 
     @property
     def ready(self) -> bool:
-        """Safe to order now: the owner's size (where it matters) and the price are confirmed."""
+        """Safe to order now: the owner's size (where it matters) and the price are confirmed,
+        a second-hand one within the last days."""
         best = self.best
-        return bool(best and best.verified and (best.in_my_size or not best.size_matters))
+        if best is None or not best.verified or best.may_be_gone:
+            return False
+        return bool(best.in_my_size or not best.size_matters)
 
 
 def all_pieces(session: Session) -> list[InspirationPiece]:
@@ -122,7 +126,9 @@ def unfound(rows: list[BuyRow]) -> list[BuyRow]:
 GROUPS = {
     "look": lambda row: (row.looks[0].id, row.looks[0].title or f"Look #{row.looks[0].id}"),
     "category": lambda row: (list(Category).index(row.piece.category), row.piece.category.value),
+    "shop": lambda row: (0, shop_label(row.best) if row.best else NO_OFFER),
 }
+NO_OFFER = "No offer left"
 UNDECIDED = (Decision.NONE, Decision.WANT)
 DECISION_FILTERS = {
     "open": (Decision.NONE,),
@@ -154,6 +160,7 @@ def summary(rows: list[BuyRow], size: bool = False) -> dict:
         "counts": {name: len(shown_in(rows, name, size)) for name in DECISION_FILTERS},
         "want_total": total(want),
         "want_ready": sum(row.ready for row in want),
+        "want_delivery": any(row.best and row.best.shipping_cost is None for row in want),
         "unfound": len(unfound(rows)),
     }
 
@@ -177,13 +184,29 @@ def to_decide(
     return sorted(chosen, key=lambda r: 0 if r.ready else 1 if r.best.verified else 2)
 
 
+def shop_label(product: Product) -> str:
+    """The shop as one goes there: without the seller a marketplace offer names, and the
+    same for "Ceneo" and "ceneo.pl"."""
+    name = product.shop.split(" (")[0].strip() or shop_name(product.url)
+    name = re.sub(r"\.(pl|com|net|eu)$", "", name, flags=re.I)
+    return name[:1].upper() + name[1:]
+
+
 def grouped(rows: list[BuyRow], by: str) -> list[tuple[str, list[BuyRow]]]:
-    """Rows grouped by look or by category, in a stable order."""
+    """Rows grouped by look or by category, in a stable order, or by shop: most pieces
+    first, and in a shop what can be ordered right now, then the cheapest."""
     key = GROUPS.get(by, GROUPS["look"])
     groups: dict[tuple, list[BuyRow]] = {}
     for row in rows:
         groups.setdefault(key(row), []).append(row)
-    order = sorted(groups, key=lambda k: -k[0]) if by != "category" else sorted(groups)
+    if by == "shop":
+        for members in groups.values():
+            members.sort(key=lambda r: (not r.ready, r.best.local_total if r.best else 0))
+        order = sorted(groups, key=lambda k: (k[1] == NO_OFFER, -len(groups[k]), k[1]))
+    elif by == "category":
+        order = sorted(groups)
+    else:
+        order = sorted(groups, key=lambda k: -k[0])
     return [(k[1], groups[k]) for k in order]
 
 

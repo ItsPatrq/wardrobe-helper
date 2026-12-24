@@ -10,7 +10,7 @@
   {% for outfit in outfits %}
   <a class="card" href="/outfits/{{ outfit.id }}">
     {{ fit(outfit.items) }}
-    <strong>{{ outfit.name or 'Outfit #%d' % outfit.id }}</strong>
+    <strong>{{ outfit.title }}</strong>
     <span class="muted small">{{ outfit.items|length }} items{% if outfit.times_worn %} · worn {{ outfit.times_worn }}×{% endif %}{% if outfit.rating %} · {{ '★' * outfit.rating }}{% endif %}</span>
   </a>
   {% else %}

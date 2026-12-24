@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, error_banner, money %}
+{% from "_macros.html" import photo, error_banner, money, flash %}
 {% set is_new = listing.id is none %}
 {% set status = '' if is_new else listing.status.value %}
 {% block title %}{{ 'Sell ' ~ item.name if is_new else listing.title }}{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
+{% if just_sold %}{{ flash('Marked as sold' ~ (' for ' ~ money(listing.price, listing.currency) if listing.price is not none else ''), undo={'url': '/selling/listings/%d/status' % listing.id, 'values': {'to': 'posted'}, 'page': true}) }}{% endif %}
 <div class="detail">
   <div class="listing-photo">
     {{ photo(item.photo, item.name) }}
@@ -14,6 +15,7 @@
     <h1>{{ 'Sell ' ~ item.name if is_new else listing.title }}</h1>
     {% if status %}<p><span class="tag{{ ' good' if status == 'sold' }}">{{ {'draft': 'Draft, not posted yet', 'posted': 'For sale', 'sold': 'Sold', 'withdrawn': 'Taken down'}[status] }}</span></p>{% endif %}
     <form class="stack" id="listing" method="post" action="{{ '/selling/items/%d/listing' % item.id if is_new else '/selling/listings/%d' % listing.id }}">
+      <button class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>{# what Enter in a field does: only save #}
       {% if marketplaces %}<label>Marketplace
         <select name="platform">{% for m in marketplaces %}<option {% if m.name == listing.platform %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select></label>
       {% else %}<input type="hidden" name="platform" value="{{ listing.platform }}">{% endif %}

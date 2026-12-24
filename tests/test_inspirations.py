@@ -180,7 +180,8 @@ def test_ai_error_is_shown(client, session, monkeypatch, ai_on):
     monkeypatch.setattr(ai, "get_ai", lambda: FakeAI(error=AIError("quota exceeded")))
     insp_id = inspiration_id(upload(client))
     assert session.get(Inspiration, insp_id).status == "failed"
-    assert "Finding offers failed: quota exceeded" in client.get(f"/inspirations/{insp_id}").text
+    page = client.get(f"/inspirations/{insp_id}").text
+    assert "The AI did not answer" in page and "quota exceeded" in page and "Try again" in page
 
 
 def test_product_search_errors_do_not_stop_the_look(client, session, monkeypatch, ai_on):

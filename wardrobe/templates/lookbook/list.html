@@ -12,7 +12,7 @@
     <label>Outfit
       <select name="outfit_id">
         <option value="">None: pick the clothes later</option>
-        {% for o in outfits %}<option value="{{ o.id }}">{{ o.name or 'Outfit #%d' % o.id }}</option>{% endfor %}
+        {% for o in outfits %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}
       </select>
     </label>
     <label>Notes <input name="notes" placeholder="Where, how it felt…"></label>

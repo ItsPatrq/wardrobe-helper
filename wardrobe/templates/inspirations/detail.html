@@ -22,7 +22,11 @@
     {% if working %}
     {% include "inspirations/_progress.html" %}
     {% elif inspiration.status == LookStatus.FAILED %}
-    <p class="card error">Finding offers failed: {{ inspiration.status_detail }}</p>
+    <div class="card error look-failed">
+      <strong>{{ 'The search failed. What was found before is still here.' if pieces else 'The AI did not answer, so no pieces were found yet.' }}</strong>
+      {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/{{ 'shop' if pieces else 'analyze' }}">{% if pieces %}<input type="hidden" name="mode" value="quick">{% endif %}<button>Try again</button></form>{% endif %}
+      <details><summary>What went wrong</summary><p class="small">{{ inspiration.status_detail }}</p></details>
+    </div>
     {% elif inspiration.status_detail %}
     <p class="banner">{{ inspiration.status_detail if inspiration.status_detail.startswith('Cancelled') else 'Some searches failed: ' ~ inspiration.status_detail }}</p>
     {% endif %}
@@ -58,7 +62,7 @@
       {% if pieces %}
       {{ search_menu('/inspirations/' ~ inspiration.id ~ '/shop', 'Search shops again', primary=true) }}
       {% endif %}
-      {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button class="{{ 'secondary' if pieces else '' }}">{{ 'Re-analyse' if pieces else 'Identify pieces &amp; find offers'|safe }}</button></form>{% endif %}
+      {% if ai_enabled() and (pieces or inspiration.status != LookStatus.FAILED) %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button class="{{ 'secondary' if pieces else '' }}">{{ 'Re-analyse' if pieces else 'Identify pieces &amp; find offers'|safe }}</button></form>{% endif %}
       {% endif %}
       {% if pieces and wardrobe_count() %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
       <span class="spacer"></span>

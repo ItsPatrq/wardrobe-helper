@@ -1,17 +1,20 @@
 {% extends "base.html" %}
-{% from "_macros.html" import suggestion_card, error_banner %}
+{% from "_macros.html" import suggestion_card, error_banner, wearing_now %}
 {% block title %}What to wear{% endblock %}
 {% macro url(f, s, skip=0) %}/outfits/suggest?{{ {'formality': f, 'season': s}|urlencode }}{% if skip %}&skip={{ skip }}{% endif %}{% endmacro %}
 {% block content %}
 <h1>{{ 'Ideas from the stylist' if mode == 'ai' else 'What to wear' }}</h1>
 {{ error_banner(error, 'The stylist did not answer: ') }}
 {% set level = formality.value if formality else '' %}
-<div class="chips" role="group" aria-label="How dressy">
+{% if wearing %}{{ wearing_now(wearing) }}{% endif %}
+{% if styles or level %}
+<div class="chips wrap" role="group" aria-label="How dressy">
   <a class="chip{{ ' active' if mode == 'rules' and not level }}" href="{{ url('', season.value) }}">Anything</a>
-  {% for f in formalities %}<a class="chip{{ ' active' if mode == 'rules' and level == f.value }}" href="{{ url(f.value, season.value) }}">{{ f.value|capitalize }}</a>{% endfor %}
+  {% for f in styles %}<a class="chip{{ ' active' if mode == 'rules' and level == f.value }}" href="{{ url(f.value, season.value) }}">{{ f.value|capitalize }}</a>{% endfor %}
 </div>
-<div class="chips" role="group" aria-label="Season">
-  {% for value, label in [('autumn-winter', 'Autumn and winter'), ('spring-summer', 'Spring and summer'), ('all', 'Any season')] %}<a class="chip{{ ' active' if mode == 'rules' and season.value == value }}" href="{{ url(level, value) }}">{{ label }}</a>{% endfor %}
+{% endif %}
+<div class="chips wrap" role="group" aria-label="Season">
+  {% for value, label in [('autumn-winter', 'Cold weather'), ('spring-summer', 'Warm weather'), ('all', 'Any')] %}<a class="chip{{ ' active' if mode == 'rules' and season.value == value }}" href="{{ url(level, value) }}">{{ label }}</a>{% endfor %}
 </div>
 
 <div class="grid ideas">

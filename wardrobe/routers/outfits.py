@@ -9,7 +9,15 @@ from sqlmodel import col, select
 from wardrobe import ai as ai_module
 from wardrobe.catalogue import items_by_ids, owned_items
 from wardrobe.models import Formality, Inspiration, Item, Outfit, OutfitSource, Season
-from wardrobe.outfits import ai_suggest, assess, current_season, from_inspiration, suggest
+from wardrobe.outfits import (
+    ai_suggest,
+    assess,
+    current_season,
+    from_inspiration,
+    styles,
+    suggest,
+    worn_today,
+)
 from wardrobe.web import ItemIds, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
@@ -81,11 +89,13 @@ def suggestions(
     """What to wear. The season is the current one unless chosen; "all" means any."""
     season = season or current_season()
     wanted = None if season == Season.ALL else season
-    ideas = suggest(owned_items(session), formality or None, wanted, IDEAS, skip)
+    items = owned_items(session)
+    ideas = suggest(items, formality or None, wanted, IDEAS, skip)
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
         {"mode": "rules", "suggestions": ideas, "formality": formality, "season": season,
+         "styles": styles(items, wanted), "wearing": worn_today(session),
          "skip": skip, "next_skip": skip + IDEAS if len(ideas) == IDEAS else 0},
     )  # fmt: skip
 

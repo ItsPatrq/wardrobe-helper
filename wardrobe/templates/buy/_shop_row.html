@@ -1,0 +1,22 @@
+{# A wanted piece while shopping: open the offer, then say how it went. #}
+{% from "_macros.html" import money, offer_image, piece_image, product_price, size_badge %}
+{% set p = row.best %}{% set piece = row.piece %}
+{% set look_href = '/inspirations/%d#piece-%d'|format(row.looks[0].id, piece.id) %}
+<li class="buy-row shop-row" id="buy-{{ piece.id }}" data-decided="{{ row.decision.value or 'none' }}" data-refresh-piece="{{ piece.id }}" data-refresh-url="/buy/pieces/{{ piece.id }}/row?shopping=1">
+  {% if p %}<a class="shop-photo" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{ offer_image(p) }}</a>{% else %}<span class="shop-photo">{{ piece_image(piece) }}</span>{% endif %}
+  <div class="shop-what">
+    <h3 class="buy-name"><a href="{{ look_href }}">{{ piece.name }}</a></h3>
+    {% if p %}
+    <span class="row"><span class="price">{{ product_price(p) }}</span> {{ size_badge(p) }}</span>
+    <span class="small muted">{{ shop_label(p) }}{% if p.match == Match.SECOND_HAND %} · <span{% if p.may_be_gone %} class="unsure" title="Second-hand offers sell fast, and this one was last checked {{ p.last_checked|days_ago or 'never' }}"{% endif %}>found {{ p.created_at|days_ago }}</span>{% elif not p.verified %} · <span class="unsure">price not confirmed</span>{% endif %}{% if row.offers > 1 %} · <a href="{{ look_href }}">{{ row.offers - 1 }} more</a>{% endif %}</span>
+    {% else %}
+    <span class="small muted">No offer left you can buy. <a href="{{ look_href }}">Search again in the look</a></span>
+    {% endif %}
+  </div>
+  {% if p %}<a class="button shop-open" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open {{ piece.name }} at {{ shop_label(p) }}">Open ↗</a>{% endif %}
+  <div class="shop-actions" role="group" aria-label="{{ piece.name }}">
+    <form method="post" action="/buy/pieces/{{ piece.id }}/decision" hx-post="/buy/pieces/{{ piece.id }}/decision" hx-swap="none"><input type="hidden" name="to" value="bought"><button class="secondary small decision" data-value="bought" aria-label="Bought it: {{ piece.name }}">Bought it</button></form>
+    {% if p %}<form method="post" action="/shopping/products/{{ p.id }}/reject" hx-post="/shopping/products/{{ p.id }}/reject" hx-swap="none"><input type="hidden" name="gone" value="1"><button class="ghost small" title="The offer is sold or out of stock: show the next best one" aria-label="Gone: {{ piece.name }}">Gone</button></form>{% endif %}
+    <form method="post" action="/buy/pieces/{{ piece.id }}/decision" hx-post="/buy/pieces/{{ piece.id }}/decision" hx-swap="none"><input type="hidden" name="to" value="skip"><button class="ghost small decision" data-value="skip" aria-label="Don't want it: {{ piece.name }}">Don't want it</button></form>
+  </div>
+</li>

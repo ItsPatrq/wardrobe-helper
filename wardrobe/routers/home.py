@@ -9,6 +9,7 @@ from wardrobe import jobs
 from wardrobe.buying import UNDECIDED, BuyRow, buy_rows, summary, to_decide
 from wardrobe.catalogue import current_deals
 from wardrobe.models import Decision, Item, ItemStatus, Product
+from wardrobe.outfits import worn_today
 from wardrobe.web import SessionDep, templates
 
 router = APIRouter(tags=["home"])
@@ -48,6 +49,7 @@ def home(request: Request, session: SessionDep):
             "waiting": [row for row in to_decide(rows) if row.piece.crop][:3],
             "running": [job for job in recent if job.active],
             "finished": next((job for job in recent if not job.active and not job.cancelled), None),
+            "wearing": worn_today(session),
             "deals": deals_for_owner(session, rows),
             "unworn": session.exec(select(Item).where(owned, Item.times_worn == 0).limit(8)).all(),
         },

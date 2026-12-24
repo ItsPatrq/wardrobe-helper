@@ -6,28 +6,35 @@ the product stops being price-tracked, and the item remembers where it came from
 the look shows the piece as owned.
 """
 
+import re
 from contextlib import suppress
 from datetime import date
 
 import httpx
 
-from wardrobe.models import Decision, InspirationPiece, Item, Product
+from wardrobe.models import BodyProfile, Decision, InspirationPiece, Item, Product
 from wardrobe.pricing import http_client
+from wardrobe.profile import usual_size
+from wardrobe.selling import BOUGHT_FROM, plain_brand
 from wardrobe.storage import NotAnImage, media_file, save_file
 from wardrobe.url_import import URLImportError, download_image
 
 
-def prefilled_item(piece: InspirationPiece | None, product: Product | None) -> Item:
-    """An unsaved item filled from what the look and the shop know about it."""
+def prefilled_item(
+    piece: InspirationPiece | None, product: Product | None, profile: BodyProfile
+) -> Item:
+    """An unsaved item filled from what the look and the shop know about it. Its name is
+    the piece's: shop titles are written for search engines."""
     item = Item(name="", piece_id=piece and piece.id, product_id=product and product.id)
     if piece is not None:
         item.name, item.category, item.color = piece.name, piece.category, piece.color
-        item.material, item.brand = piece.material, piece.brand_guess
+        item.material = re.split(r" \(| or ", piece.material)[0]  # guesses come after
+        item.brand, item.size = plain_brand(piece.brand_guess), usual_size(profile, piece.category)
     if product is not None:
-        item.name = product.title or item.name
+        item.name = item.name or product.title
         item.purchase_price = product.local_price
         item.purchase_date = date.today()
-        item.notes = f"Bought from {product.shop}: {product.url}"
+        item.notes = f"{BOUGHT_FROM}{product.shop}: {product.title} {product.url}"
     return item
 
 

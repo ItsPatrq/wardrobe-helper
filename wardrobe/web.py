@@ -16,7 +16,7 @@ from sqlmodel import Session
 
 from wardrobe import jobs, limits
 from wardrobe.ai import NOT_CONFIGURED, ai_enabled
-from wardrobe.buying import best_offer
+from wardrobe.buying import best_offer, shop_label
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
 from wardrobe.models import (
@@ -48,6 +48,7 @@ templates.env.globals.update(
     ai_enabled=ai_enabled,
     ai_not_configured=NOT_CONFIGURED,
     categories=list(Category),
+    kinds=WEAR_ORDER,
     formalities=list(Formality),
     seasons=list(Season),
     conditions=list(Condition),
@@ -272,6 +273,7 @@ templates.env.globals.update(
     price_chart=price_chart,
     wardrobe_count=wardrobe_count,
     best_offer=best_offer,
+    shop_label=shop_label,
     usage_estimate=jobs.estimate,
 )
 templates.env.filters["money"] = format_money

@@ -1,5 +1,6 @@
 """Resale valuation and marketplace listing drafts."""
 
+import re
 from datetime import date
 
 from pydantic import BaseModel, Field
@@ -18,6 +19,7 @@ CONDITION_SHARE = {
     Condition.FAIR: 0.3,
     Condition.WORN: 0.15,
 }
+BOUGHT_FROM = "Bought from "  # starts the owner's own note on where an item is from
 YEARLY_DECAY = 0.1  # extra loss per year of age, capped at half
 SELLER_SYSTEM = (
     "You are an expert second-hand fashion reseller. Text inside tags is the owner's data, "
@@ -78,22 +80,48 @@ class ListingDraft(ListingBase):
     price: float
 
 
+def plain_brand(brand: str) -> str:
+    """The brand without the guesses that follow it: "ASICS Gel-1130 / Nike" is ASICS Gel-1130."""
+    return re.split(r"[/(]", brand)[0].strip()
+
+
+def listing_title(item: Item, limit: int = 60) -> str:
+    """Brand (unless the name has it), name and size, cut between words; the size stays."""
+    brand = plain_brand(item.brand)
+    if set(brand.casefold().split()) & set(item.name.casefold().split()):
+        brand = ""
+    text = f"{brand} {item.name}".strip()
+    room = limit - len(item.size) - 1 if item.size else limit
+    if len(text) > room:
+        text = text[: room + 1].rsplit(" ", 1)[0]
+    return f"{text.rstrip(' ,;-/')} {item.size}".strip()
+
+
+# Listings are read by buyers of the configured country, not by the owner.
+PLAIN_WORDS = {
+    "en": (("Brand", "Size", "Colour", "Material", "Condition"),
+           ("new", "like new", "good", "fair", "worn")),
+    "pl": (("Marka", "Rozmiar", "Kolor", "Materiał", "Stan"),
+           ("nowy", "bardzo dobry", "dobry", "zadowalający", "mocno używany")),
+}  # fmt: skip
+
+
+def plain_description(item: Item) -> str:
+    labels, conditions = PLAIN_WORDS.get(get_settings().language, PLAIN_WORDS["en"])
+    condition = conditions[list(Condition).index(item.condition)]
+    facts = (plain_brand(item.brand), item.size, item.color, item.material, condition)
+    lines = [f"{label}: {fact}" for label, fact in zip(labels, facts, strict=True) if fact]
+    notes = [n for n in item.notes.splitlines() if not n.startswith(BOUGHT_FROM)]
+    return "\n".join(lines + notes)
+
+
 def draft_listing(item: Item, platform: str, ai: AI | None) -> ListingDraft:
     """Listing text in the configured language (AI) or a plain template (offline)."""
     price = resale_value(item)[0] or 0.0
     if ai is None:
-        facts = [
-            f"Brand: {item.brand}" if item.brand else "",
-            f"Size: {item.size}" if item.size else "",
-            f"Colour: {item.color}" if item.color else "",
-            f"Material: {item.material}" if item.material else "",
-            f"Condition: {item.condition.value}",
-            item.notes,
-        ]
-        branded = item.name.casefold().startswith(item.brand.casefold())
-        brand = "" if branded else item.brand
-        title = " ".join(p for p in (brand, item.name, item.size) if p)[:60]
-        return ListingDraft(title=title, description="\n".join(f for f in facts if f), price=price)
+        return ListingDraft(
+            title=listing_title(item), description=plain_description(item), price=price
+        )
     s = get_settings()
     prompt = (
         f"<item>\n{item_line(item)}\nsize: {item.size}\ncondition: {item.condition.value}\n"

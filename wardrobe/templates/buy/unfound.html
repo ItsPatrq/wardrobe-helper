@@ -10,9 +10,10 @@
 </header>
 
 {% if groups %}
+<nav class="chips wrap" aria-label="Go to a category">{% for title, rows in groups %}<a class="chip" href="#unfound-{{ title }}">{{ title|capitalize }} <span class="count">{{ rows|length }}</span></a>{% endfor %}</nav>
 <form method="post" action="/buy/unfound/search" class="stack" id="unfound">
   {% for title, rows in groups %}
-  <fieldset class="card unfound-group">
+  <fieldset class="card unfound-group" id="unfound-{{ title }}">
     <legend><label class="check"><input type="checkbox" data-group-toggle> <strong>{{ title|capitalize }}</strong> <span class="muted">({{ rows|length }})</span></label></legend>
     {% for row in rows %}
     <label class="pick-row">

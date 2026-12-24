@@ -6,7 +6,14 @@ from contextlib import suppress
 from fastapi import APIRouter, Request
 
 from wardrobe.models import Gender
-from wardrobe.profile import MEASUREMENTS, SIZES, get_profile, owner_gender
+from wardrobe.profile import (
+    MEASUREMENTS,
+    PLAUSIBLE,
+    PLAUSIBLE_OTHERWISE,
+    SIZES,
+    get_profile,
+    owner_gender,
+)
 from wardrobe.web import SessionDep, redirect, templates
 
 router = APIRouter(prefix="/profile", tags=["profile"])
@@ -15,18 +22,19 @@ router = APIRouter(prefix="/profile", tags=["profile"])
 NUMBER = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:cm|kg)?", re.I)
 
 
-def measurement(text: str) -> float | None:
+def measurement(field: str, text: str) -> float | None:
     """The number in "98", "96,5" or "98 cm"; ValueError for anything else."""
     if not text:
         return None
     match = NUMBER.fullmatch(text)
-    if match is None or not (value := float(match[1].replace(",", "."))):
+    low, high = PLAUSIBLE.get(field, PLAUSIBLE_OTHERWISE)
+    if match is None or not low <= (value := float(match[1].replace(",", "."))) <= high:
         raise ValueError(text)
     return value
 
 
 def profile_page(request: Request, profile, saved: bool = False, wrong: dict | None = None):
-    """``wrong``: what was typed in the fields that are not a number, to correct it there."""
+    """``wrong``: what was typed in the fields that are no plausible number, to correct it there."""
     return templates.TemplateResponse(
         request,
         "profile.html",
@@ -54,7 +62,7 @@ async def save_profile(request: Request, session: SessionDep):
     for field, _, _ in MEASUREMENTS:
         typed = str(form.get(field, "")).strip()
         try:
-            setattr(profile, field, measurement(typed))
+            setattr(profile, field, measurement(field, typed))
         except ValueError:
             wrong[field] = typed
     for field, _, _ in SIZES:

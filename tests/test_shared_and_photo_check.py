@@ -46,7 +46,7 @@ def test_offers_without_the_signature_are_dropped(client, session, ai_on, monkey
     assert plain.url == "https://b.pl/plain" and plain.photo_rejection == "plain jersey"
     assert not plain.tracked
     page = client.get(f"/inspirations/{piece.inspiration_id}").text
-    assert "Turned down: not like the photo (1)" in page and "plain jersey" in page
+    assert "Turned down or gone (1)" in page and "plain jersey" in page
     client.post(f"/shopping/products/{plain.id}/restore")
     session.refresh(plain)
     assert plain.photo_rejection == "" and plain.tracked

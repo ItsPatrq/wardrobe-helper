@@ -8,7 +8,7 @@
   <div class="look-hero">{{ photo(look.photo, 'You on ' ~ look.taken_on|long_date) }}</div>
   <div>
     <h1>{{ look.taken_on|long_date }}</h1>
-    {% if look.outfit %}<p class="muted">Outfit: <a href="/outfits/{{ look.outfit.id }}">{{ look.outfit.name or 'Outfit #%d' % look.outfit.id }}</a></p>{% endif %}
+    {% if look.outfit %}<p class="muted">Outfit: <a href="/outfits/{{ look.outfit.id }}">{{ look.outfit.title }}</a></p>{% endif %}
     {% if look.ai_feedback %}<div class="card feedback">{{ look.ai_feedback }}</div>{% endif %}
     <form class="stack" method="post" action="/lookbook/{{ look.id }}">
       <label>Notes <textarea name="notes" rows="2" placeholder="Where, how it felt…">{{ look.notes }}</textarea></label>

@@ -43,9 +43,9 @@ def fake_images(monkeypatch, ok=True):
 def test_form_is_prefilled_from_piece_and_product(client, look):
     piece_id, product_id = look
     page = client.get(f"/wardrobe/new?product_id={product_id}").text
-    assert 'value="Brandit Savage Vintage Shorts olive"' in page
+    assert 'value="Olive cargo shorts"' in page and "Brandit Savage Vintage" in page
     assert 'value="olive"' in page and 'value="cotton twill"' in page
-    assert 'value="169.0"' in page
+    assert 'value="169.00"' in page
     assert f'name="piece_id" value="{piece_id}"' in page  # found through the product
     assert "Price tracking stops" in page
 

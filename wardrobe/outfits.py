@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from pydantic import BaseModel, Field
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 
 from wardrobe.ai import AI
 from wardrobe.catalogue import inspirations_block, owned_items, owner_block, wardrobe_block
@@ -102,6 +102,29 @@ def current_season(today: date | None = None) -> Season:
     return Season.SPRING_SUMMER if 4 <= month <= 9 else Season.AUTUMN_WINTER
 
 
+OUTFIT_SLOTS = (Category.TOP, Category.BOTTOM, Category.SHOES)
+
+
+def fits(item: Item, formality: Formality | None, season: Season | None) -> bool:
+    return (season is None or item.season in (Season.ALL, season)) and (
+        formality is None
+        or abs(FORMALITY_ORDER.index(item.formality) - FORMALITY_ORDER.index(formality)) <= 1
+    )
+
+
+def styles(items: Sequence[Item], season: Season | None) -> list[Formality]:
+    """How dressy one can ask for: the levels one owns that make a whole outfit. Empty
+    when all clothes are alike, because then there is nothing to choose."""
+    owned = {item.formality for item in items}
+    found = [
+        level
+        for level in Formality
+        if level in owned
+        and {i.category for i in items if fits(i, level, season)} >= set(OUTFIT_SLOTS)
+    ]
+    return found if len(owned) > 1 else []
+
+
 def suggest(
     items: Sequence[Item],
     formality: Formality | None = None,
@@ -116,16 +139,11 @@ def suggest(
     out that many of them, to show others.
     """
 
-    def fits(item: Item) -> bool:
-        return (season is None or item.season in (Season.ALL, season)) and (
-            formality is None
-            or abs(FORMALITY_ORDER.index(item.formality) - FORMALITY_ORDER.index(formality)) <= 1
-        )
-
     by_category: dict[Category, list[Item]] = {}
-    for item in sorted(filter(fits, items), key=lambda i: i.last_worn or date.min):
+    fitting = [item for item in items if fits(item, formality, season)]
+    for item in sorted(fitting, key=lambda i: i.last_worn or date.min):
         by_category.setdefault(item.category, []).append(item)
-    wanted = [Category.TOP, Category.BOTTOM, Category.SHOES]
+    wanted = list(OUTFIT_SLOTS)
     if season == Season.AUTUMN_WINTER and Category.OUTERWEAR in by_category:
         wanted.append(Category.OUTERWEAR)
     slots = [by_category.get(c, [])[:MAX_PER_SLOT] for c in wanted]
@@ -175,6 +193,11 @@ def ai_suggest(session: Session, ai: AI, request: str) -> list[Suggestion]:
         if chosen:
             suggestions.append(Suggestion(chosen, assess(chosen), idea.name, idea.why))
     return suggestions
+
+
+def worn_today(session: Session) -> Outfit | None:
+    query = select(Outfit).where(Outfit.last_worn == date.today())
+    return session.exec(query.order_by(col(Outfit.id).desc())).first()
 
 
 def from_inspiration(session: Session, inspiration: Inspiration) -> Outfit:

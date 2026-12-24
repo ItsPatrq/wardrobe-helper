@@ -12,6 +12,7 @@ from wardrobe import jobs, look
 from wardrobe.bought import decide
 from wardrobe.buying import (
     DECISION_FILTERS,
+    GROUPS,
     best_offer,
     buy_rows,
     grouped,
@@ -19,6 +20,7 @@ from wardrobe.buying import (
     shown_in,
     summary,
     to_decide,
+    total,
     unfound,
 )
 from wardrobe.config import get_settings
@@ -44,7 +46,7 @@ PAGE_ROWS = 30
 def buy_list(
     request: Request,
     session: SessionDep,
-    group: str = "look",
+    group: str = "",
     show: str = "open",
     size: bool = False,
     after: int | None = None,
@@ -54,12 +56,26 @@ def buy_list(
     ``upto`` for everything through that piece (coming back to where one was).
 
     The place is a piece rather than a number, because rows leave the list as they are
-    decided on while the owner reads.
+    decided on while the owner reads. What one wants is a shopping list instead: short,
+    whole, and by shop.
     """
     rows = buy_rows(session)
     show = show if show in DECISION_FILTERS else "open"
-    if show == "want":  # what can be ordered right now comes first
-        rows.sort(key=lambda row: not row.ready)
+    if show == "want":
+        group = group if group in GROUPS else "shop"
+        return templates.TemplateResponse(
+            request,
+            "buy/list.html",
+            {
+                "groups": grouped(shown_in(rows, show), group),
+                "group": group,
+                "show": show,
+                "size": False,
+                "total": total,
+                "summary": summary(rows),
+            },
+        )
+    group = group if group in ("look", "category") else "look"
     in_order = [row for _, members in grouped(rows, group) for row in members]
     places = {row.piece.id: n for n, row in enumerate(in_order, 1)}
     left = shown_in(in_order[places.get(after, 0) :], show, size)
@@ -81,10 +97,11 @@ def buy_list(
 
 
 @router.get("/pieces/{piece_id}/row")
-def buy_row(request: Request, session: SessionDep, piece_id: int):
+def buy_row(request: Request, session: SessionDep, piece_id: int, shopping: bool = False):
     """One row, fetched again after an offer of the piece was turned down or restored."""
     row = row_of(session, get_or_404(session, InspirationPiece, piece_id))
-    return templates.TemplateResponse(request, "buy/_row.html", {"row": row})
+    template = "buy/_shop_row.html" if shopping else "buy/_row.html"
+    return templates.TemplateResponse(request, template, {"row": row})
 
 
 DECIDED = {

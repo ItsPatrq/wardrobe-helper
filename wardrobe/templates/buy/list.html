@@ -9,8 +9,8 @@
 </header>
 
 <p class="buy-summary">
-  <span><strong data-want-total>{{ money(summary.want_total, settings().currency) }}</strong> for <span data-count="want">{{ counts.want }}</span> wanted</span>
-  <span title="Your size and the price are confirmed"><strong data-want-ready>{{ summary.want_ready }}</strong> ready to buy</span>
+  <span><strong data-want-total>{{ money(summary.want_total, settings().currency) }}</strong>{% if summary.want_delivery %} + delivery{% endif %} for <span data-count="want">{{ counts.want }}</span> wanted</span>
+  <span title="Your size and the price are confirmed, second-hand ones within the last 3 days"><strong data-want-ready>{{ summary.want_ready }}</strong> ready to buy</span>
   <span title="The size or the price still has to be checked in the shop"><strong data-want-check>{{ counts.want - summary.want_ready }}</strong> to confirm</span>
   {% if summary.unfound %}<a href="/buy/unfound">{{ summary.unfound }} not found yet →</a>{% endif %}
 </p>
@@ -21,16 +21,17 @@
 <form class="filters" method="get" action="/buy">
   <div class="chips" role="group" aria-label="Show">
     {% for key, label in [('open', 'To decide'), ('want', 'Want'), ('skip', 'Skipped'), ('bought', 'Bought'), ('all', 'All')] %}
-    <a class="chip{{ ' active' if show == key }}"{% if show == key %} aria-current="page"{% endif %} href="?show={{ key }}&group={{ group }}{{ '&size=1' if size }}">{{ label }} <span class="count" data-count="{{ key }}">{{ counts[key] }}</span></a>
+    <a class="chip{{ ' active' if show == key }}"{% if show == key %} aria-current="page"{% endif %} href="?show={{ key }}{% if key != 'want' and show != 'want' %}&group={{ group }}{{ '&size=1' if size }}{% endif %}">{{ label }} <span class="count" data-count="{{ key }}">{{ counts[key] }}</span></a>
     {% endfor %}
   </div>
   <span class="spacer"></span>
-  <label class="check small"><input type="checkbox" name="size" value="1" {{ 'checked' if size }} onchange="this.form.submit()"> My size confirmed</label>
+  {% if show != 'want' %}<label class="check small"><input type="checkbox" name="size" value="1" {{ 'checked' if size }} onchange="this.form.submit()"> My size confirmed</label>{% endif %}
   <input type="hidden" name="show" value="{{ show }}">
-  <label class="inline small">Group by <select name="group" onchange="this.form.submit()"><option value="look" {{ 'selected' if group == 'look' }}>look</option><option value="category" {{ 'selected' if group == 'category' }}>category</option></select></label>
+  <label class="inline small">Group by <select name="group" onchange="this.form.submit()">{% if show == 'want' %}<option value="shop" {{ 'selected' if group == 'shop' }}>shop</option>{% endif %}<option value="look" {{ 'selected' if group == 'look' }}>look</option><option value="category" {{ 'selected' if group == 'category' }}>category</option></select></label>
   <noscript><button class="small">Apply</button></noscript>
 </form>
 
+{% if show == 'want' and counts.want %}<p class="muted small">Open an offer, then say how it went. Second-hand finds sell fast: one not checked for 3 days may be gone.</p>{% endif %}
 <div data-show="{{ show }}">
 {% include "buy/_groups.html" %}
 <div class="card empty" data-empty{% if groups %} hidden{% endif %}>
