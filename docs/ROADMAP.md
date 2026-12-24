@@ -21,6 +21,7 @@ Each step was built on its own branch in a git worktree, went through `/simplify
 - [x] 10. Local setup: country and currency config, seeded example inspiration, schedule docs
 - [x] 11. Import inspirations from a link: Instagram posts and reels, Pinterest, shop pages, image URLs
 - [x] 12. Shop the look: background pipeline (breakdown, parallel product search with exact / similar / budget / second-hand matches, whole-look cost) and a redesigned UI
+- [x] 13. Ten rounds of design review: decide mode, the want list as a shopping trip, adding many photos at once, first steps, phone layout, undo
 
 ## Pending
 
@@ -51,7 +52,7 @@ New features that fit the goal of helping someone who finds clothes hard.
 | Ticket | Area | Priority |
 | --- | --- | --- |
 | [Add items from a photo with AI auto-fill](issues/015-add-items-from-a-photo-with-ai-auto-fill.md) | wardrobe, ai | high |
-| [Bulk add: photograph many items at once](issues/016-bulk-add-photograph-many-items-at-once.md) | wardrobe, ai | medium |
+| [Bulk add: photograph many items at once](issues/016-bulk-add-photograph-many-items-at-once.md): one item per photo works; several items in one photo is open | wardrobe, ai | medium |
 | [Weather-aware outfit of the day](issues/017-weather-aware-outfit-of-the-day.md) | outfits | high |
 | [Wear statistics and declutter suggestions](issues/018-wear-statistics-and-declutter-suggestions.md) | wardrobe | medium |
 | [Wardrobe gap analysis and wishlist with budget](issues/019-wardrobe-gap-analysis-and-wishlist-with-budget.md) | shopping, ai | high |

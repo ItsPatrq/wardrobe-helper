@@ -14,8 +14,17 @@ AI features use Claude through `wardrobe/ai.py` and are optional: with
   and date.
 - Photo upload: EXIF rotation, downscaled to 1600 px, 480 px thumbnail for grids.
 - Search by name, brand, colour and tags; filter by category and status.
-- "Wore it today" wear counter and last-worn date.
-- Estimated resale value shown on the item page, plus a "Sell" shortcut.
+- "Wore it today" counts once a day and can be undone.
+- "Add item" starts with the photo; the usual size is filled in from My sizes, and
+  "Save and add another" goes on with the next one.
+- "Add many photos" (`/wardrobe/import`): up to 30 photos at once, one item each. A photo
+  that fails, is no photo or was added before never loses the rest, and photos that did
+  not upload are sent again together. Each photo is kept as a draft (`ItemDraft`), which
+  outfits, selling and the stylist never see. The AI describes the drafts in the
+  background, four per call and two calls at a time, starting while photos still arrive.
+  On the check page the items to look at come first; what the owner typed always wins
+  over a later answer, an item nobody has seen described cannot be added, and adding can
+  be undone. Without AI the same page is filled in by hand. HEIC photos are not supported.
 
 ## Shop the look — `/inspirations`
 
@@ -90,12 +99,10 @@ It runs in the background; the page shows progress and refreshes itself. Each pi
 spotlights **the original** — offers of the 1:1 item from the photo, cheapest first —
 or says plainly that it was not identified (for example when no brand is visible).
 Everything else (close alternatives, cheaper lookalikes, second-hand) sits below in a
-collapsible section labelled as secondary; a "Show alternatives" switch opens or closes
-them all and is remembered. Totals separate "the original look" from "with
-alternatives". Each look
-shows the whole-look cost (cheapest including second-hand, and cheapest new), every
-piece with its cheapest offer and a cheapest-first row of options, pieces you already
-own, and links to all local shop searches. "Search shops again" repeats the search,
+section labelled as secondary. The look page lists every piece once, with its best buy and
+the decision (want, skip, bought); opening a piece shows its offers, filters, what is
+close to it in your wardrobe and links to all local shop searches. The head shows what
+the whole look costs, and what the originals cost where they were found. "Search shops again" repeats the search,
 "Re-analyse" starts from scratch. Looks from one post are grouped with slide links.
 Two looks are processed at once (across every upload and import), a look already running is never started twice, and
 looks a stopped server left unfinished resume on the next start. Importing a link that
@@ -120,8 +127,12 @@ one, photos are saved and pieces can be added by hand.
   language. Bounding boxes are used to crop each piece out of the photo.
 - The AI also gives the look a title, a summary of why it works and style tags.
 - Re-analyse at any time; add, edit or remove pieces by hand (works without AI).
-- "Similar in your wardrobe" for each piece: same category, ranked by shared colour
+- "Close to it in your wardrobe" for each piece: same category, ranked by shared colour
   and garment words.
+- "You own one like this", on the look page and in decide mode, when an owned item is the
+  same kind of thing in the same main colour, patterned alike, and for jackets of the same
+  material. "Use mine" ends the search for the piece; it can be undone, and "Buy one after
+  all" puts the piece on the list to buy.
 - "Recreate with my clothes" builds an outfit from the closest owned items.
 - CLI bulk import: `wardrobe import-inspirations PATH... [--source] [--analyze]`.
 
@@ -146,6 +157,9 @@ in stock" or "not in your size"; offers not in your size drop to the end and nev
 count as the cheapest. The stylist, lookbook feedback and outfit suggestions see the
 profile too.
 
+The sizes come first on the page and the measurements are folded; saving stays in reach at
+the bottom, and leaving with unsaved changes asks first.
+
 "I shop in the" men's / women's section: searches return only that section's or
 unisex items, and every offer carries a men's / women's / unisex mark (from the
 search, the shop page's schema.org audience, or words like "damski" / "men's" in the
@@ -158,16 +172,23 @@ the end and never count as the cheapest.
   the one offer worth buying. Offers are ranked on price adjusted for confidence:
   unknown size (clothes and shoes only) ×1.25, price not read from the shop page ×1.10,
   real deal ×0.90, the original item ×0.95. Offers out of the owner's size never win.
-- Want / Bought / Skip per piece (pressing the chosen one again undoes it). Bought stops
-  price checks for the piece's offers. Totals for the "want" list and for everything shown.
-- Group by look or by category; "my size confirmed only" filter.
+- Want / Skip / Bought per piece, saved in place with an undo. Bought stops price checks
+  for the piece's offers and offers to add it to the wardrobe.
+- **Decide mode** (`/buy/decide`): one piece per screen, the photo of the look beside the
+  offer, with keys (S, L, W, B), "Later", undo, another offer to pick instead, filters
+  (category, size, price, real deals) and "Skip all" for a category. It keeps its place.
+- **Want** is a shopping trip: pieces grouped by shop; open the offer, then say "Bought
+  it", "Gone" (the next best offer takes its place) or "Don't want it". Second-hand offers
+  not checked for three days no longer count as ready to buy.
+- Tabs to decide, wanted, skipped and bought; group by look or category; filters for the
+  confirmed size and for real deals. 30 rows at a time, and Back returns to the same row.
 - `/buy/unfound`: searched pieces without a single offer, grouped by category, with a
   bulk deep search. The chosen pieces are searched one after another (a queue), with a
   usage estimate from past searches of the same kind.
 
 ## Shopping and price tracking — `/shopping`
 
-- The Prices page filters tracked offers (real deals, any markdown, my size, price
+- The All offers page (under More) filters tracked offers (real deals, any markdown, my size, price
   checked, category, look, shop, text) and sorts them (newest, cheapest, biggest
   discount, recently checked), 50 per page. Offers the photo check turned down are
   hidden (and not price-checked) unless asked for.
@@ -202,16 +223,16 @@ the end and never count as the cheapest.
 
 ## Outfits — `/outfits`
 
-- Build outfits by ticking items, with a live head-to-toe flat-lay preview (PNG,
-  cached).
+- Build outfits by picking photos per category, with the picks and what is still missing
+  in view.
 - Explainable style check: missing pieces, colour balance (neutrals plus at most one
   accent), formality clash, mixed seasons, pattern overload.
-- Rule-based suggestions filtered by formality and season, one per top for variety,
-  with outerwear added in autumn/winter.
+- "What to wear": rule-based ideas filtered by formality and season, varied, with
+  outerwear added in autumn/winter; what is worn today is not suggested again.
 - AI suggestions for a free-text occasion, built only from owned items and grounded in
   your inspirations and profile.
-- Rate outfits 1–5, "wearing it today" (updates the item counters too), copy and edit,
-  delete.
+- Rate outfits 1–5, "Wear this today" (updates the item counters too, can be undone),
+  copy and change, delete.
 
 ## Lookbook — `/lookbook`
 
@@ -231,6 +252,8 @@ the end and never count as the cheapest.
   language on request.
 - Listing lifecycle: draft, posted (with offer URL), sold or withdrawn. The item status
   follows: listed, sold, or back to owned.
+- A listing needs a price before it counts as posted; "It is sold" asks what the buyer
+  paid and can be undone. When nothing is idle, never worn items are offered first.
 - Guided posting: copy the text, download the photo, and open the marketplace's
   new-listing form (Vinted, OLX, Allegro, Grailed links per country).
 
@@ -238,23 +261,26 @@ the end and never count as the cheapest.
 
 - Conversations with an AI stylist whose context includes your profile, the wardrobe
   (by `#id`), admired looks, saved outfits, recent lookbook feedback and current deals.
-- `#12` references in replies link to the item.
+- `#12` references in replies are shown as the item's name, linked to it.
 - History is kept per conversation; the last 40 messages are sent; prompt caching is
   enabled.
 
-## Dashboard — `/`
+## Home — `/`
 
-- Counts of items, outfits, inspirations and lookbook photos.
-- Best current deals (real deals first; raised "regular" prices left out) and items never
-  worn.
-- With an empty wardrobe, a short onboarding explains what adding clothes unlocks; the
-  "More" menu marks Outfits, Lookbook and Selling as needing clothes, and looks hide
-  "Recreate with my clothes".
+- What to do next, most useful first: new items to check, pieces to decide, what is
+  wanted and for how much, running and failed searches, pieces not found.
+- What is worn today, or an outfit idea; best buys that are real deals.
+- An empty app starts with three steps (sizes, a look, a few clothes), ticked as they are
+  done; empty pages say what fills them.
 
 ## Navigation and running searches
 
-- Main sections: Looks, Buy list, Prices, Wardrobe; Outfits, Lookbook, Selling, Stylist
-  and My sizes sit under "More".
+- Main sections: Looks, Buy list, Wardrobe, Outfits; Lookbook, Selling, Stylist, All
+  offers and My sizes sit under "More".
+- Phone and desktop layouts, light and dark. Every page works with the keyboard: a skip
+  link, and after a decision the focus goes on to the next useful thing.
+- What just happened is said in a short message with an undo where possible. A wrong
+  address or a deleted page shows a page with a way home.
 - Without an AI provider, every page says so with the setting to change, and search
   buttons are shown disabled with the reason.
 - Searches are recorded in the database (`JobRecord`): searches started from the CLI or
@@ -267,8 +293,7 @@ the end and never count as the cheapest.
   takes, from the median of past searches.
 - Looks list filters (with a real deal, pieces not found, not searched, not analysed,
   running or failed) and sorting (newest, oldest, cheapest to recreate).
-- Look page: "Best buy per piece" summary at the top with decisions; offer filters (my
-  size, price checked, real deals, second-hand) remembered in the browser; less-used
+- Look page: offer filters (my size, price checked, real deals, second-hand) remembered in the browser; less-used
   actions (find it yourself, track a link, edit) behind one "More" toggle per piece.
 - Prices are formatted for the language: "1 234,56 zł" with `WARDROBE_LANGUAGE=pl`.
 
@@ -282,5 +307,5 @@ the end and never count as the cheapest.
   everywhere. Missing credentials show a friendly message.
 - Claude calls use structured outputs, effort control, server-side refusal fallback and
   a 300 s timeout.
-- Tests: 57 pytest tests with a fake AI and a mocked HTTP shop. CI (GitHub Actions)
+- Tests: pytest with a fake AI and a mocked HTTP shop. CI (GitHub Actions)
   runs ruff check, ruff format and pytest.
