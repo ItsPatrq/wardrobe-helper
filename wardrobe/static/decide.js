@@ -107,7 +107,7 @@
 
   function end() {
     try { sessionStorage.removeItem(PLACE); } catch (e) { /* nothing kept */ }
-    var tally = { want: 0, skip: 0, bought: 0 }, sum = 0;
+    var tally = { want: 0, skip: 0, bought: 0, own: 0 }, sum = 0;
     past.concat(older).forEach(function (step) {
       if (step.value === "later") return;
       tally[step.value] += step.ids.length;
@@ -119,6 +119,7 @@
     if (tally.want) parts.push(tally.want + " wanted (" + money(sum) + ")");
     if (tally.skip) parts.push(tally.skip + " skipped");
     if (tally.bought) parts.push(tally.bought + " bought");
+    if (tally.own) parts.push(tally.own + " you already have");
     if (later.length) parts.push(later.length + " left for later");
     stage.querySelector("[data-tally]").textContent = parts.join(", ") + ".";
     var again = stage.querySelector("[data-act=again]");
@@ -139,10 +140,10 @@
     if (past.length > KEEP) older.push(past.shift());
   }
 
-  function decide(value) {
+  function decide(value, item) { // item: the owner's own one, for the value "own"
     var current = shown();
     if (!current) return;
-    var step = { ids: [queue[at]], value: value, price: +current.dataset.price };
+    var step = { ids: [queue[at]], value: value, price: +current.dataset.price, item: item };
     remember(step);
     at += 1;
     show();
@@ -153,6 +154,7 @@
 
   function save(step, value) {
     saving = saving.then(function () {
+      if (step.item) return post("/inspirations/pieces/" + step.ids[0] + "/owned", { item_id: value === "own" ? step.item : "", to: "none" });
       return post("/buy/pieces/" + step.ids[0] + "/decision", { to: value });
     }).catch(function () { // bring the piece back rather than lose the decision
       past = past.filter(function (s) { return s !== step; });
@@ -193,6 +195,7 @@
     want: function () { decide("want"); },
     skip: function () { decide("skip"); },
     bought: function () { decide("bought"); },
+    own: function (button) { decide("own", button.form.elements.item_id.value); },
     later: putOff,
     undo: undo,
     retry: function () { show(true); },

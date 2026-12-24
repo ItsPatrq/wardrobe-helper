@@ -8,6 +8,7 @@ from sqlmodel import col, func, select
 from wardrobe import jobs
 from wardrobe.buying import UNDECIDED, BuyRow, buy_rows, summary, to_decide
 from wardrobe.catalogue import owned_items
+from wardrobe.clothes import JOB_KIND
 from wardrobe.models import Decision, Inspiration, Item, ItemStatus, Product
 from wardrobe.outfits import Suggestion, current_season, suggest, worn_today
 from wardrobe.web import SessionDep, templates
@@ -27,8 +28,9 @@ def first_idea(session) -> Suggestion | None:
 
 
 @router.get("/")
-def home(request: Request, session: SessionDep, done: str = ""):
-    """``done``: the first step just finished, to say so and go on with the next one."""
+def home(request: Request, session: SessionDep, done: str = "", added: str = ""):
+    """``done``: the first step just finished, to say so and go on with the next one;
+    ``added``: the items it added, to undo it."""
     owned = Item.status == ItemStatus.OWNED
     rows = buy_rows(session)
     wearing = worn_today(session)
@@ -39,10 +41,18 @@ def home(request: Request, session: SessionDep, done: str = ""):
         {
             "item_count": session.exec(select(func.count(col(Item.id))).where(owned)).one(),
             "done": done,
+            "added": ",".join(n for n in added.split(",") if n.isdigit()),
             "summary": summary(rows),
             "waiting": [row for row in to_decide(rows) if row.piece.crop][:3],
             "running": [job for job in recent if job.active],
-            "finished": next((job for job in recent if not job.active and not job.cancelled), None),
+            "finished": next(
+                (  # photos of clothes have their own line, "new items to check"
+                    job
+                    for job in recent
+                    if not (job.active or job.cancelled or job.kind == JOB_KIND)
+                ),
+                None,
+            ),
             "wearing": wearing,
             "idea": None if wearing else first_idea(session),
             "deals": deals_for_owner(rows),

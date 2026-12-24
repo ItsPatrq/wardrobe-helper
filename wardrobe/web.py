@@ -19,7 +19,7 @@ from wardrobe.ai import NOT_CONFIGURED, ai_enabled
 from wardrobe.buying import best_offer, shop_label
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
-from wardrobe.matching import likely_same
+from wardrobe.matching import owned_like
 from wardrobe.models import (
     WEAR_ORDER,
     Category,
@@ -309,7 +309,7 @@ templates.env.globals.update(
     sizes_known=sizes_known,
     starting=starting,
     new_items=new_items,
-    likely_same=likely_same,
+    owned_like=owned_like,
     best_offer=best_offer,
     shop_label=shop_label,
     usage_estimate=jobs.estimate,

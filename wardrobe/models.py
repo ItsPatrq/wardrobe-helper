@@ -200,6 +200,8 @@ class ItemDraft(SQLModel, table=True):
     season: Season = Season.ALL
     note: str = ""  # why the AI is unsure about the photo
     described: bool = False  # the AI has looked at it
+    tried: bool = False  # the AI was asked about it, with or without an answer
+    ticked: bool | None = None  # to be added or not, when the owner said so
     edited: str = ""  # fields the owner filled in, comma separated: the AI leaves them alone
     created_at: datetime = Field(default_factory=utcnow)
 
@@ -214,7 +216,16 @@ class ItemDraft(SQLModel, table=True):
     @property
     def include(self) -> bool:
         """Ticked to be added: unless the AI had doubts the owner has not answered."""
+        return self.ticked if self.ticked is not None else self.settled
+
+    @property
+    def settled(self) -> bool:
         return not self.note or bool(self.edited)
+
+    @property
+    def doubtful(self) -> bool:
+        """Needs a look: something is missing, or the AI had doubts."""
+        return not (self.ready and self.settled)
 
 
 class Gender(StrEnum):

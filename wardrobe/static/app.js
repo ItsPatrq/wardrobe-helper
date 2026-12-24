@@ -130,6 +130,15 @@
     if (next) next.focus();
   }
 
+  // A row is gone: a second Enter must not decide the next piece of a shopping list too.
+  function focusAfter(row, next, value) {
+    var link = value === "bought" && !toast.hidden && toast.querySelector("a.toast-action"); // "Add to wardrobe"
+    var name = next && next.querySelector(".buy-name a");
+    if (link) link.focus();
+    else if (value === "bought" || row.matches(".shop-row")) { if (name) name.focus(); }
+    else focusDecision(next, value);
+  }
+
   function leave(row) {
     if (row.hidden) return;
     var next = rowsAfter(row)[0];
@@ -139,7 +148,7 @@
       row.hidden = true;
       row.classList.remove("leaving");
       updateGroup(row);
-      if (focus) focusDecision(next, focus);
+      if (focus) focusAfter(row, next, focus);
       refresh(all("[data-refresh-head]")); // how many are left in this shop, for how much
     }, 160);
   }
@@ -213,7 +222,8 @@
   }
 
   function replace(el, fresh) {
-    var focused = el.contains(document.activeElement) && document.activeElement.dataset.value;
+    var active = el.contains(document.activeElement) ? document.activeElement : null;
+    var focused = active && active.dataset.value, keyboard = active && active.matches(":focus-visible");
     var before = {};
     all("details", el).forEach(function (d) { (before[d.className] = before[d.className] || []).push(d.open); });
     var scrolled = all(".offers", el).map(function (o) { return o.scrollLeft; });
@@ -230,6 +240,10 @@
     }
     window.htmx.process(fresh);
     if (focused) focusDecision(fresh, focused);
+    else if (active) { // its button is gone: on to what the piece says now
+      var on = fresh.querySelector(".decisions a, .summary-name a, .buy-name a");
+      if (on) on.focus({ preventScroll: !keyboard });
+    }
   }
 
   // ---- Offers turned down ("not like the photo") and restored ----

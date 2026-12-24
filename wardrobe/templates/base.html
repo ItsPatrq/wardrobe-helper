@@ -11,6 +11,7 @@
 <body{% block body_attrs %}{% endblock %}>
   <script>document.documentElement.classList.add("js")</script>
   {% block topbar %}
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/">Wardrobe Helper</a>
     <nav aria-label="Main">
@@ -40,7 +41,7 @@
   </header>
   {% if not ai_enabled() %}<div class="ai-off" role="status">AI is not set up, so searches and look breakdowns can't run. Set <code>WARDROBE_AI_PROVIDER=claude-code</code> (or <code>anthropic</code> with an API key) in <code>.env</code> and restart the app.</div>{% endif %}
   {% endblock %}
-  <main class="container">
+  <main class="container" id="main" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
   <dialog id="zoom" class="zoom" aria-label="Photo"><img alt=""><button type="button" class="secondary">Close</button></dialog>

@@ -716,8 +716,8 @@ def test_i_have_this_ends_the_search_for_a_piece(client, session, ai_on):
     assert piece.yours.name == "Old tee" and piece.decision == Decision.BOUGHT
     look = f"/inspirations/{piece.inspiration_id}"
     page = client.get(look).text
-    assert "You have it" in page and "I don&#39;t have this after all" not in page
-    assert "I don't have this after all" in page and 'class="chip decision want' not in page
+    assert "You have it" in page
+    assert "Buy one after all" in page and 'class="chip decision want' not in page
     assert "In your wardrobe ✓" in client.get("/buy?show=bought").text
     client.post(f"/outfits/from-inspiration/{piece.inspiration_id}")
     assert session.exec(select(Outfit)).one().items == [item]
@@ -775,5 +775,31 @@ def test_only_the_same_garment_is_asked_about():
         return likely_same(piece, Item(name=own, color=own_colour))
 
     assert same("Black baseball cap", "black", "Faded cap with logo", "washed black")
+    assert same("Slim leather belt", "brown", "Brown leather belt", "dark brown, silver buckle")
+    assert not same("Belt with silver buckle", "black, silver", "Belt", "dark brown, silver")
+    assert not same("Light-wash jeans", "light blue", "Indigo jeans", "dark blue")
+    assert not same("Blue shirt", "light blue", "Plaid flannel shirt", "slate blue, rust")
     assert not same("Light straight-leg sweatpants", "light grey", "Straight-leg jeans", "light")
     assert not same("Navy cap", "navy", "Black cap", "black")
+
+
+def test_a_jacket_is_like_mine_only_when_made_of_the_same():
+    def same(name, own):
+        piece = InspirationPiece(name=name, color="black", category="outerwear", inspiration_id=1)
+        return likely_same(piece, Item(name=own, color="black", category="outerwear"))
+
+    assert not same("Black puffer jacket", "Cropped leather jacket")
+    assert same("Black leather jacket", "Cropped leather jacket")
+    assert same("Black zip jacket", "Cropped leather jacket")
+
+
+def test_decide_mode_says_what_one_owns_already(client, session):
+    piece = add_pieces(session, 1)[0]
+    piece.name, piece.color = "White cotton tee", "white"
+    session.add_all([piece, Item(name="Old tee", category=piece.category, color="white")])
+    session.commit()
+    card = client.get(f"/buy/pieces/{piece.id}/card").text
+    assert "You own one like this" in card and "Old tee" in card and 'data-act="own"' in card
+    assert "You own one like this" in client.get("/buy/decide").text
+    look = client.get(f"/inspirations/{piece.inspiration_id}").text
+    assert "own-hint" in look and "Use mine" in look

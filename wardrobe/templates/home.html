@@ -14,7 +14,7 @@
 {% block content %}
 {% set counts = summary.counts %}
 {% set starting = starting() %}
-{% if done == 'sizes' %}{{ flash('Sizes saved') }}{% elif done == 'item' %}{{ flash('Added. Your first outfit is ready' if idea and item_count == 3 else 'Added to your wardrobe') }}{% elif done == 'items' %}{{ flash('Added. Outfit ideas are ready' if idea else 'Added to your wardrobe') }}{% endif %}
+{% if done == 'sizes' %}{{ flash('Sizes saved') }}{% elif done == 'item' %}{{ flash('Added. Your first outfit is ready' if idea and item_count == 3 else 'Added to your wardrobe') }}{% elif done == 'items' %}{{ flash('Added. Outfit ideas are ready' if idea else 'Added to your wardrobe', undo={'url': '/wardrobe/import/undo', 'values': {'ids': added}, 'page': true} if added else none) }}{% endif %}
 <h1>{{ 'Start here' if starting else 'What next?' }}</h1>
 <div class="home{{ ' home-two' if wearing or idea or deals }}">
 <div class="home-main">

@@ -4,8 +4,8 @@
 {% block content %}
 {{ error_banner(error) }}
 {% if siblings %}
-<nav class="slides" aria-label="Other photos from this post">
-  {% for s in siblings %}<a href="/inspirations/{{ s.id }}" title="{{ s.title }}"{% if s.id == inspiration.id %} class="active" aria-current="page"{% endif %}><img src="/media/{{ s.photo|thumb }}" alt="Photo {{ loop.index }}"></a>{% endfor %}
+<nav class="slides" aria-label="Other photos from this post, the arrow keys move between them">
+  {% for s in siblings %}<a href="/inspirations/{{ s.id }}" title="{{ s.title }}"{% if s.id == inspiration.id %} class="active" aria-current="page"{% else %} tabindex="-1"{% endif %}><img src="/media/{{ s.photo|thumb }}" alt="Photo {{ loop.index }}"></a>{% endfor %}
   <a class="slides-all" href="/inspirations?source={{ inspiration.source|urlencode }}">All {{ siblings|length }}</a>
 </nav>
 {% endif %}

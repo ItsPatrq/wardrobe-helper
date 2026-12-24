@@ -16,21 +16,43 @@ def tokens(*texts: str) -> set[str]:
     return {w for w in words if w not in STOPWORDS and len(w) > 1}
 
 
-SHADES = {"light", "dark", "mid", "deep", "pale", "bright", "off", "heather", "washed", "wash"}
+LIGHT, DARK = {"light", "pale"}, {"dark", "deep"}
+SHADES = LIGHT | DARK | {"mid", "very", "bright", "off", "heather", "washed", "wash"}
+PATTERNS = {"plaid", "check", "checked", "striped", "stripes", "camo", "floral", "flannel"}
+MATERIALS = {"leather", "suede", "denim", "down", "puffer", "wool", "fleece", "shearling"}
 
 
 def kind_words(thing: Item | PieceBase) -> set[str]:
     """The noun that says what it is: "belt" for "Brown leather belt, wide". Plurals count
     as the same, and so does the item's type."""
-    name = re.split(r"[,(/]| with | in ", thing.name.lower())[0].split()
+    name = re.split(r"[,(/]| with | in | worn | over ", thing.name.lower())[0].split()
     kind = getattr(thing, "subcategory", "").lower().split()
     return {words[-1].strip(".").removesuffix("s") for words in (name, kind) if words}
 
 
+def main_colour(thing: Item | PieceBase) -> set[str]:
+    """Words of the first colour named: a belt's "black, silver buckle" is black."""
+    return tokens(re.split(r"[,(/;]| with | and ", thing.color.lower())[0])
+
+
 def likely_same(piece: PieceBase, item: Item) -> bool:
-    """Whether to ask "Is this yours?": the same kind of thing in the same colour."""
-    colours = tokens(piece.color) & tokens(item.color) - SHADES
-    return bool(colours and kind_words(piece) & kind_words(item))
+    """Whether the item does the job of the piece: the same kind of thing, in the same main
+    colour, plain or patterned alike, and for a jacket of the same material."""
+    colour, own = main_colour(piece), main_colour(item)
+    if not (colour & own - SHADES and kind_words(piece) & kind_words(item)):
+        return False
+    if (colour & LIGHT and own & DARK) or (colour & DARK and own & LIGHT):
+        return False
+    words = tokens(piece.name, piece.material), tokens(item.name, item.material)
+    if bool(words[0] & PATTERNS) != bool(words[1] & PATTERNS):
+        return False
+    made_of = [w & MATERIALS for w in words]
+    return piece.category != Category.OUTERWEAR or not all(made_of) or bool(made_of[0] & made_of[1])
+
+
+def owned_like(piece: PieceBase, matches: Iterable[Item]) -> Item | None:
+    """The first of these items that is much like the piece: is another one needed?"""
+    return next((item for item in matches if likely_same(piece, item)), None)
 
 
 # Categories of very different things: a belt is no match for sunglasses of its colour.

@@ -68,7 +68,7 @@ def test_the_ai_fills_in_and_the_owner_adds(client, session, ai):
     session.add(BodyProfile(id=1, size_general="S"))
     session.commit()
     for shade in range(5):
-        upload(client, picture(shade))
+        clothes.add_photo(session, picture(shade))  # all of them before the AI starts
     client.post("/wardrobe/import/recognise")
     assert [len(call["images"]) for call in ai.calls] == [4, 1]
     job = jobs.all_jobs()[0]
@@ -77,7 +77,9 @@ def test_the_ai_fills_in_and_the_owner_adds(client, session, ai):
     assert (first.name, first.size, first.ready) == ("Navy linen shirt", "S", True)
     data = {"draft": [d.id for d in others], f"name-{others[0].id}": "My blue shirt"}
     added = client.post("/wardrobe/import/add", data=data, follow_redirects=False)
-    assert added.headers["location"] == "/?done=items"  # no look yet: back to the first steps
+    assert added.headers["location"].startswith(
+        "/?done=items&added="
+    )  # no look yet: back to the first steps
     session.expire_all()
     items = session.exec(select(Item)).all()
     assert [i.name for i in items] == ["My blue shirt"] + ["Navy linen shirt"] * 3
@@ -102,9 +104,11 @@ def test_a_group_that_fails_is_left_for_the_owner(client, session, ai):
 
     ai.answer = answer
     for shade in range(9):
-        upload(client, picture(shade))
+        clothes.add_photo(session, picture(shade))  # all of them before the AI starts
     client.post("/wardrobe/import/recognise")
-    assert [d.described for d in clothes.drafts(session)] == [True] * 4 + [False] * 4 + [True]
+    described = [d.described for d in clothes.drafts(session)]
+    assert sorted(described) == [False] * 4 + [True] * 5 and described[8]
+    assert all(d.tried for d in clothes.drafts(session))
     assert jobs.all_jobs()[0].stage == "failed"
     page = client.get("/wardrobe/import/check").text
     assert "4 photos were not recognised" in page and "Try again" in page
@@ -152,3 +156,42 @@ def test_the_form_works_without_javascript(client, session):
     files.append(("photos", ("notes.txt", b"hello", "text/plain")))
     page = client.post("/wardrobe/import", files=files).text
     assert "Check 3 new items" in page and "notes.txt: Not a photo" in page
+
+
+def test_the_ai_starts_while_photos_still_arrive(client, session, ai):
+    for shade in range(3):
+        upload(client, picture(shade))
+    assert not ai.calls
+    assert "3 photos are waiting to be recognised" in client.get("/wardrobe/import/check").text
+    upload(client, picture(3))
+    assert len(ai.calls) == 1 and all(d.described for d in clothes.drafts(session))
+
+
+def test_an_ai_that_failed_is_not_asked_again_by_every_photo(client, session, ai):
+    ai.error = AIError("overloaded")
+    for shade in range(12):
+        upload(client, picture(shade))
+    assert len(ai.calls) == 1
+    client.post("/wardrobe/import/recognise")
+    assert len(ai.calls) <= 4  # two in a row: it does not work (one more was under way)
+
+
+def test_a_row_unticked_by_the_owner_stays_so(client, session, ai):
+    for shade in range(4):
+        upload(client, picture(shade))
+    draft = clothes.drafts(session)[0]
+    client.post("/wardrobe/import/save", data={f"tick-{draft.id}": ""})
+    session.expire_all()
+    assert draft.include is False
+    client.post("/wardrobe/import/save", data={f"name-{draft.id}": "My shirt"})
+    session.expire_all()
+    assert draft.include is True
+
+
+def test_rows_to_look_at_come_first(client, session, ai):
+    ai.answer = SeenItems(items=[seen(1), seen(2, several_items=True), seen(3), seen(4)])
+    for shade in range(4):
+        upload(client, picture(shade))
+    page = client.get("/wardrobe/import/check").text
+    order = [page.index(f'id="draft-{d.id}"') for d in clothes.drafts(session)]
+    assert order[1] == min(order) and "to look at" in page and "look right" in page

@@ -9,36 +9,46 @@
 <div class="card empty"><p>Every photo is in your wardrobe or was removed.</p><div class="row"><a class="button" href="/wardrobe/import">Add many photos</a><a class="button secondary" href="/wardrobe">See your wardrobe</a></div></div>
 {% else %}
 <div id="import-state"{% if working %} data-working{% endif %}>
-{% if working %}<p class="banner" role="status"><span class="spinner"></span> Recognising your photos: {{ working.stage }}. You can already type.</p>
-{% elif missed and ai_enabled() %}<div class="banner spread"><span>{{ missed|length }} photo{{ ' was' if missed|length == 1 else 's were' }} not recognised. Fill {{ 'it' if missed|length == 1 else 'them' }} in yourself, or let the AI try.</span><form method="post" action="/wardrobe/import/recognise"><button class="small">Try again</button></form></div>
+{% if working %}<p class="banner" role="status"><span class="spinner"></span> Recognising your photos: {{ working.stage }}. You can already open and change them.</p>
+{% elif missed and ai_enabled() %}{% set n = missed|length %}<div class="banner spread"><span>{% if untried %}{{ n }} photo{{ ' is' if n == 1 else 's are' }} waiting to be recognised.{% else %}{{ n }} photo{{ ' was' if n == 1 else 's were' }} not recognised. Fill {{ 'it' if n == 1 else 'them' }} in yourself, or let the AI try again.{% endif %}</span><form method="post" action="/wardrobe/import/recognise"><button class="small">{{ ('Recognise ' ~ ('it' if n == 1 else 'them')) if untried else 'Try again' }}</button></form></div>
 {% elif missed %}<p class="banner">Choose a kind and a name for each photo.</p>
-{% else %}<p class="muted">Look at the kind, name and size. Everything else can wait.</p>{% endif %}
+{% else %}<p class="muted">Look at the kind, name and size. Press a line to change it.</p>{% endif %}
 </div>
 <form id="check" method="post" action="/wardrobe/import/add">
   <button class="visually-hidden" tabindex="-1" aria-hidden="true">Add</button>{# what Enter presses without JavaScript, instead of the first Remove #}
+  <div id="draft-groups">
+  {% for group, members in groups if members %}
+  <section data-group="{{ group }}">
+  {% if members|length < drafts|length %}<h2>{% if group == 'doubtful' %}<span data-group-count>{{ members|length }}</span> to look at{% else %}<span data-group-count>{{ members|length }}</span> look right{% endif %}</h2>{% endif %}
   <ul class="draft-list">
-    {% for d in drafts %}
+    {% for d in members %}
     {% set waiting = working and not d.described %}
     {% set label = d.name or 'photo %d' % loop.index %}
     <li id="draft-{{ d.id }}" class="draft"{% if waiting %} data-waiting{% endif %}>
+      <label class="draft-tick"><input type="checkbox" name="draft" value="{{ d.id }}"{{ ' checked' if d.include }} aria-label="Add {{ label }}"></label>
       <a class="draft-photo" href="/media/{{ d.photo }}" data-zoom title="See the photo large"><img src="/media/{{ d.photo|thumb }}" alt="{{ label }}" loading="lazy"></a>
-      <div class="draft-fields">
-        <label><span class="visually-hidden">Name</span><input name="name-{{ d.id }}" value="{{ d.name }}" maxlength="200" placeholder="{{ 'Recognising…' if waiting else 'Name, like Navy linen shirt' }}" data-field="name" autocomplete="off"></label>
-        <label><span class="visually-hidden">Kind</span><select name="category-{{ d.id }}" data-field="category"><option value="">Kind…</option>{% for c in kinds %}<option value="{{ c.value }}"{{ ' selected' if d.category == c }}>{{ c.value|capitalize }}</option>{% endfor %}</select></label>
-        <label><span class="visually-hidden">Size</span><input name="size-{{ d.id }}" value="{{ d.size }}" maxlength="40" placeholder="Size" data-field="size" autocomplete="off"></label>
-        <details class="more-fields"><summary>More</summary><div class="draft-more">
-          <label>Colour <input name="color-{{ d.id }}" value="{{ d.color }}" data-field="color"></label>
-          <label>Brand <input name="brand-{{ d.id }}" value="{{ d.brand }}" data-field="brand"></label>
-        </div></details>
-      </div>
-      <p class="draft-note small">{% if d.note %}<span>{{ d.note }}</span>{% endif %} <span data-needs class="unsure"{% if waiting or d.ready %} hidden{% endif %}>{{ 'Needs a kind and a name' if not d.category and not d.name else 'Needs a kind' if not d.category else 'Needs a name' }}</span></p>
-      <div class="draft-end">
-        <label class="check small"><input type="checkbox" name="draft" value="{{ d.id }}"{{ ' checked' if d.include }} aria-label="Add {{ label }}"> Add</label>
-        <button class="ghost small" formaction="/wardrobe/import/{{ d.id }}/remove" data-remove aria-label="Remove {{ label }}">Remove</button>
-      </div>
+      <details class="draft-body"{% if group == 'doubtful' %} open{% endif %}>
+        <summary><span class="draft-sum"><strong data-show="name">{{ d.name or ('Recognising…' if waiting else 'No name yet') }}</strong><span class="muted small" data-show="rest">{{ [d.category.value|capitalize if d.category, d.size]|select|join(' · ') }}</span>
+          <span class="small draft-note">{% if d.note %}<span>{{ d.note }}</span> {% endif %}<span data-needs class="unsure"{% if waiting or d.ready %} hidden{% endif %}>{{ 'Needs a kind and a name' if not d.category and not d.name else 'Needs a kind' if not d.category else 'Needs a name' }}</span></span></span></summary>
+        <div class="draft-fields">
+          <label><span class="visually-hidden">Name</span><input name="name-{{ d.id }}" value="{{ d.name }}" maxlength="200" placeholder="Name, like Navy linen shirt" data-field="name" autocomplete="off"></label>
+          <label><span class="visually-hidden">Kind</span><select name="category-{{ d.id }}" data-field="category"><option value="">Kind…</option>{% for c in kinds %}<option value="{{ c.value }}"{{ ' selected' if d.category == c }}>{{ c.value|capitalize }}</option>{% endfor %}</select></label>
+          <label><span class="visually-hidden">Size</span><input name="size-{{ d.id }}" value="{{ d.size }}" maxlength="40" placeholder="Size" data-field="size" autocomplete="off"></label>
+          <div class="draft-end">
+            <details class="more-fields"><summary>Colour, brand</summary><div class="draft-more">
+              <label>Colour <input name="color-{{ d.id }}" value="{{ d.color }}" data-field="color"></label>
+              <label>Brand <input name="brand-{{ d.id }}" value="{{ d.brand }}" data-field="brand"></label>
+            </div></details>
+            <button class="ghost small" formaction="/wardrobe/import/{{ d.id }}/remove" data-remove aria-label="Remove {{ label }}">Remove</button>
+          </div>
+        </div>
+      </details>
     </li>
     {% endfor %}
   </ul>
+  </section>
+  {% endfor %}
+  </div>
   {% set ready = drafts|selectattr('ready')|selectattr('include')|list|length %}
   <div class="save-bar"><button data-add><span>Add <span data-ready>{{ ready }}</span> to wardrobe</span></button><span class="muted small" data-left{% if ready == drafts|length %} hidden{% endif %}>The others stay here for later.</span></div>
 </form>

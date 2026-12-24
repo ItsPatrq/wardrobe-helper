@@ -123,7 +123,7 @@
 
 {% macro offer_card(p, cheapest=false, cheapest_label='Cheapest', spotlight=false) %}
 <div class="offer-wrap" data-product="{{ p.id }}" data-size="{{ 'yes' if p.in_my_size is true else ('no' if p.in_my_size is false else 'unknown') }}" data-verified="{{ 'yes' if p.verified else 'no' }}" data-match="{{ p.match.value }}" data-deal="{{ 'yes' if p.promo == 'real' else 'no' }}">
-<form class="reject" method="post" action="/shopping/products/{{ p.id }}/reject" hx-post="/shopping/products/{{ p.id }}/reject" hx-swap="none"><button class="icon" title="Not like the photo: remove it and never suggest it again" aria-label="Not like the photo: remove this offer">✕</button></form>
+<form class="reject" method="post" action="/shopping/products/{{ p.id }}/reject" hx-post="/shopping/products/{{ p.id }}/reject" hx-swap="none"><button class="icon" title="Not like the photo: remove it and never suggest it again" aria-label="Not like the photo: remove the offer at {{ p.shop }}{% if p.price is not none %}, {{ money(p.local_price, settings().currency) }}{% endif %}">✕</button></form>
 <a class="offer{{ ' spotlight' if spotlight }}" href="/shopping/products/{{ p.id }}" title="{{ p.note }}">
   <div class="offer-media">
     {{ product_photo(p) }}
@@ -263,9 +263,9 @@
 {% if link %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" title="{{ p.title }}">{{ shop_label(p) }} ↗</a>{% else %}<span data-shop-name>{{ shop_label(p) }}</span>{% endif %}{% if p.match == Match.SECOND_HAND %} · <span{% if p.may_be_gone %} class="unsure" title="Second-hand offers sell fast, and this one was last checked {{ p.last_checked|days_ago or 'never' }}"{% endif %}>found {{ p.created_at|days_ago }}</span>{% elif not p.verified %} · <span class="unsure">price not confirmed</span>{% endif %} · <span class="nowrap">{{ delivery(p) }}</span>
 {%- endmacro %}
 
-{# "I have this": the piece of the look is this item, so there is nothing to buy. #}
+{# "Use mine": the owner has this piece, or one that does its job, so there is nothing to buy. #}
 {% macro have_this(piece, item) %}
-<form method="post" action="/inspirations/pieces/{{ piece.id }}/owned" hx-post="/inspirations/pieces/{{ piece.id }}/owned" hx-swap="none"><input type="hidden" name="item_id" value="{{ item.id }}"><button class="secondary small" aria-label="I have this: {{ item.name }}">I have this</button></form>
+<form method="post" action="/inspirations/pieces/{{ piece.id }}/owned" hx-post="/inspirations/pieces/{{ piece.id }}/owned" hx-swap="none"><input type="hidden" name="item_id" value="{{ item.id }}"><button class="secondary small" aria-label="Use mine: {{ item.name }}">Use mine</button></form>
 {% endmacro %}
 
 {# Which offers of a piece are shown; the choice is kept for every piece (look.js). #}

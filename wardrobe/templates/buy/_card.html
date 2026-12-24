@@ -1,4 +1,4 @@
-{% from "_macros.html" import product_price, offer_image, piece_image, size_badge, check_flag, delivery, money %}
+{% from "_macros.html" import product_price, offer_image, piece_image, size_badge, check_flag, delivery, money, item_photo %}
 {% set p = row.best %}{% set piece = row.piece %}{% set look = row.looks[0] %}
 {% set url = '/buy/pieces/%d'|format(piece.id) %}
 <article class="dk-card" data-piece="{{ piece.id }}" data-price="{{ p.local_total if p else 0 }}" aria-labelledby="dk-name">
@@ -16,6 +16,7 @@
     {% else %}
     <p>No offer left that you can buy. Skip it, or keep it for a deeper search.</p>
     {% endif %}
+    {% if own %}<form class="own-like" method="post" action="/inspirations/pieces/{{ piece.id }}/owned"><input type="hidden" name="item_id" value="{{ own.id }}">{{ item_photo(own) }}<span class="small"><strong>You own one like this</strong><a href="/wardrobe/{{ own.id }}">{{ own.name }}</a></span><button class="secondary small" data-act="own" aria-label="Use mine: {{ own.name }}">Use mine</button></form>{% endif %}
     <div class="buy-links small">
       {% if p %}<form method="post" action="/shopping/products/{{ p.id }}/reject"><button class="linkish" data-act="reject">Not like the photo</button></form>{% endif %}
       {% set others = piece.offers()|selectattr('buyable')|list %}
@@ -32,8 +33,8 @@
     {% endif %}
   </div>
   <div class="dk-actions">
-    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="skip"><button class="secondary" data-act="skip">Skip <kbd>S</kbd></button></form>
-    <button type="button" class="secondary" data-act="later">Later <kbd>L</kbd></button>
-    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="want"><button data-act="want">Want <kbd>W</kbd></button></form>
+    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="skip"><button class="secondary" data-act="skip" aria-keyshortcuts="S">Skip <kbd aria-hidden="true">S</kbd></button></form>
+    <button type="button" class="secondary" data-act="later" aria-keyshortcuts="L">Later <kbd aria-hidden="true">L</kbd></button>
+    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="want"><button data-act="want" aria-keyshortcuts="W">Want <kbd aria-hidden="true">W</kbd></button></form>
   </div>
 </article>

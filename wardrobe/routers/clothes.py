@@ -47,6 +47,7 @@ def add_photos(
 @router.post("/photo")
 def add_one_photo(
     session: SessionDep,
+    background: BackgroundTasks,
     photo: Annotated[UploadFile, File()],
     anyway: Annotated[bool, Form()] = False,
 ):
@@ -57,11 +58,13 @@ def add_one_photo(
         return JSONResponse({"problem": "duplicate"}, status_code=409)
     except NotAnImage as exc:
         return JSONResponse({"problem": str(exc)}, status_code=400)
-    return {"id": draft.id}
+    answer = {"id": draft.id}
+    start(session, background, uploading=True)  # no need to wait for the last photo
+    return answer
 
 
-def start(session, background: BackgroundTasks) -> None:
-    if job := clothes.start_recognition(session):
+def start(session, background: BackgroundTasks, uploading: bool = False) -> None:
+    if job := clothes.start_recognition(session, uploading):
         background.add_task(clothes.recognise, job.id)
 
 
@@ -75,13 +78,18 @@ def recognise(session: SessionDep, background: BackgroundTasks):
 def check(request: Request, session: SessionDep, error: str = ""):
     drafts = clothes.drafts(session)
     working = clothes.running_job()
+    missed = [] if working else [d for d in drafts if not d.described and not d.ready]
+    doubtful = [] if working else [d for d in drafts if d.doubtful]
     return templates.TemplateResponse(
         request,
         "wardrobe/import_check.html",
         {
             "drafts": drafts,
             "working": working,
-            "missed": [] if working else [d for d in drafts if not d.described and not d.ready],
+            "missed": missed,
+            "untried": [d for d in missed if not d.tried],
+            # Rows hold still while the AI works; then those to look at come first.
+            "groups": [("doubtful", doubtful), ("fine", [d for d in drafts if d not in doubtful])],
             "usual_sizes": usual_sizes(get_profile(session)),
             "error": error,
         },
@@ -103,9 +111,8 @@ async def add(request: Request, session: SessionDep):
     items = clothes.add_items(session, [int(n) for n in form.getlist("draft") if str(n).isdigit()])
     if not items:
         return redirect(clothes.CHECK_URL, "Nothing added yet: each item needs a kind and a name.")
-    if first_steps:
-        return redirect("/?done=items")
-    return redirect(f"/wardrobe?added={','.join(str(item.id) for item in items)}")
+    added = ",".join(str(item.id) for item in items)
+    return redirect(f"/?done=items&added={added}" if first_steps else f"/wardrobe?added={added}")
 
 
 @router.post("/undo")

@@ -228,7 +228,7 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
     ).first()
     if inspiration is None:
         raise HTTPException(status_code=404, detail="Inspiration not found")
-    matches = similar_items(session, inspiration.pieces)
+    matches = similar_items(session, inspiration.pieces, limit=8)
     label = look_label(inspiration.id)
     active = [job for job in jobs.all_jobs() if job.active]
     jobs_by_piece: dict[int, list] = {}
@@ -356,7 +356,7 @@ def own_piece(
     item_id: Annotated[str, Form()] = "",
     to: Annotated[str, Form()] = "none",
 ):
-    """ "I have this": the piece is an item of the owner. An empty item takes that back,
+    """ "Use mine": the owner has the piece, or one like it. An empty item takes that back,
     to the decision ``to`` it had before."""
     piece = get_or_404(session, InspirationPiece, piece_id)
     base, was = piece.base, piece.base.decision
@@ -365,13 +365,13 @@ def own_piece(
         item = get_or_404(session, Item, int(item_id))
         decide(piece, Decision.BOUGHT)
         base.owned_item_id = item.id
-        text = f"Marked as yours: {item.name}"
+        text = f"Using yours: {item.name}"
         undo["values"] = {"item_id": "", "to": was.value or "none"}
     else:
         before = base.owned_item_id
         decide(piece, Decision(to) if to in list(Decision) else Decision.NONE)
         base.owned_item_id = None
-        text = f"Not yours after all: {base.name}"
+        text = f"To buy after all: {base.name}"
         undo["values"] = {"item_id": before or ""}
     session.add(base)
     session.commit()

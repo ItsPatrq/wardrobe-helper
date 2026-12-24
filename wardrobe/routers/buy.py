@@ -24,6 +24,7 @@ from wardrobe.buying import (
     unfound,
 )
 from wardrobe.config import get_settings
+from wardrobe.matching import owned_like, similar_items
 from wardrobe.models import WORKING, Category, Decision, Inspiration, InspirationPiece
 from wardrobe.web import (
     SessionDep,
@@ -217,6 +218,11 @@ def choose_offer(
 # ---- Decide mode: one piece per screen ----
 
 
+def own_one(session, row):
+    """An owned item much like the piece on screen."""
+    return row and owned_like(row.piece, similar_items(session, [row.piece], limit=8)[0])
+
+
 @router.get("/decide")
 def decide_mode(
     request: Request,
@@ -239,6 +245,7 @@ def decide_mode(
         {
             "queue": queue,
             "row": queue[0] if queue else None,
+            "own": own_one(session, queue[0] if queue else None),
             "every": len(every),
             "category_counts": [(c, counts[c]) for c in Category if counts[c] or c == category],
             "category": category,
@@ -255,7 +262,9 @@ def decide_mode(
 def decide_card(request: Request, session: SessionDep, piece_id: int):
     """One piece as decide mode shows it."""
     row = row_of(session, get_or_404(session, InspirationPiece, piece_id))
-    return templates.TemplateResponse(request, "buy/_card.html", {"row": row})
+    return templates.TemplateResponse(
+        request, "buy/_card.html", {"row": row, "own": own_one(session, row)}
+    )
 
 
 @router.get("/unfound")

@@ -9,7 +9,11 @@ an AI answer that comes later. Without AI the owner fills in the same page by ha
 import hashlib
 import io
 import logging
+import threading
+import time
 from collections.abc import Mapping
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from itertools import batched
 
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, func, select
@@ -24,10 +28,13 @@ from wardrobe.profile import get_profile, usual_size
 from wardrobe.storage import NotAnImage, delete_media, media_file, save_file
 
 logger = logging.getLogger(__name__)
+_starting = threading.Lock()
 
 MAX_PHOTOS = 30  # chosen at a time
 MAX_BYTES = 30 * 1024 * 1024
 PHOTOS_PER_CALL = 4
+PARALLEL = 2  # calls at a time
+ARRIVING_SECONDS = 5  # after the last photo, no more are expected
 JOB_KIND = "clothes"
 CHECK_URL = "/wardrobe/import/check"
 # What the owner can change on the check page; the rest waits for the item's own form.
@@ -112,14 +119,28 @@ def running_job() -> jobs.Job | None:
     return next((job for job in jobs.all_jobs() if job.active and job.kind == JOB_KIND), None)
 
 
-def start_recognition(session: Session) -> jobs.Job | None:
+def start_recognition(session: Session, uploading: bool = False) -> jobs.Job | None:
     """Register a job for the drafts not described yet (run it with ``recognise``). None
-    without AI, without such drafts, or while a job runs: that one takes new photos too."""
-    waiting = sum(not draft.described for draft in drafts(session))
-    if not waiting or not ai_module.ai_enabled() or running_job():
+    without AI, without such drafts, or while a job runs: that one takes new photos too.
+
+    While photos are still ``uploading`` it starts with the first full group, unless the
+    last job failed: then the AI is only asked again when the owner says so."""
+    if not ai_module.ai_enabled():
         return None
-    title = f"Your clothes ({waiting} photo{'' if waiting == 1 else 's'})"
-    return jobs.start(JOB_KIND, title, CHECK_URL)
+    with _starting:  # photos arrive two at a time
+        mine = [job for job in jobs.all_jobs() if job.kind == JOB_KIND]
+        waiting = [draft for draft in drafts(session) if not draft.described]
+        if not waiting or any(job.active for job in mine):
+            return None
+        if uploading:
+            untried = sum(not draft.tried for draft in waiting)
+            if untried < PHOTOS_PER_CALL or (mine and mine[0].error):
+                return None
+        return jobs.start(JOB_KIND, job_title(len(waiting)), CHECK_URL)
+
+
+def job_title(photos: int) -> str:
+    return f"Your clothes ({photos} photo{'' if photos == 1 else 's'})"
 
 
 def recognise(job_id: int) -> None:
@@ -134,51 +155,98 @@ def recognise(job_id: int) -> None:
 
 
 def describe_all(job: jobs.Job, ai: AI) -> None:
-    """Describe the drafts group by group, saving each; photos added meanwhile too. A
-    group that fails is left for the owner; two in a row mean the AI does not work."""
-    tried: set[int] = set()
+    """Describe the drafts, ``PARALLEL`` groups at a time, saving each group; photos added
+    meanwhile too. A group that fails is left for the owner; two in a row mean the AI does
+    not work."""
+    taken: set[int] = set()
+    running: dict[Future, list[int]] = {}
     failures = 0
+    ask = jobs.in_context(attempt)
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        while True:
+            left = {} if jobs.cancelled() or failures > 1 else open_drafts(taken)
+            for group in groups(left, PARALLEL - len(running), bool(running)):
+                taken.update(group)
+                running[pool.submit(ask, job, group, ai)] = group
+            if not running:
+                return
+            later = len(left.keys() - taken)
+            job.title = job_title(len(taken) + later)
+            busy = sum(map(len, running.values())) + later
+            if not job.stage.startswith("paused"):
+                jobs.set_stage(job, f"{busy} photo{'' if busy == 1 else 's'} to go")
+            for future in wait(running, timeout=1, return_when=FIRST_COMPLETED).done:
+                del running[future]
+                error = future.result()
+                failures = failures + 1 if error else 0
+                job.error = error or job.error
+
+
+def open_drafts(taken: set[int]) -> dict[int, float]:
+    """Drafts nobody asked the AI about yet, with the time each photo arrived."""
     with Session(get_engine()) as session:
-        while failures < 2 and not jobs.cancelled():
-            left = [d for d in drafts(session) if not d.described and d.id not in tried]
-            if not left:
-                return
-            jobs.set_stage(job, f"{len(left)} photo{'' if len(left) == 1 else 's'} to go")
-            group = left[:PHOTOS_PER_CALL]
-            try:
-                describe(session, group, ai)
-                failures = 0
-            except SearchCancelled:
-                return
-            except AIError as exc:
-                if isinstance(exc, LimitReached) and pause_for_limit(job, str(exc)):
-                    continue  # the window was reset: the same photos again
-                logger.warning("Could not describe photos: %s", exc)
-                job.error = str(exc)[:300]
-                failures += 1
-            tried.update(draft.id for draft in group if draft.id)
-            session.expire_all()  # what the owner typed meanwhile
+        return {
+            draft.id: draft.created_at.timestamp()
+            for draft in drafts(session)
+            if not draft.described and draft.id not in taken
+        }
 
 
-def describe(session: Session, group: list[ItemDraft], ai: AI) -> None:
-    ids = [draft.id for draft in group]
+def groups(left: dict[int, float], free: int, busy: bool) -> list[list[int]]:
+    """The next groups of photos to ask about. A group that is not full waits while others
+    are looked at and photos still arrive."""
+    found = []
+    for group in map(list, batched(left, PHOTOS_PER_CALL)):
+        arriving = time.time() - left[group[-1]] < ARRIVING_SECONDS
+        if len(found) < free and (
+            len(group) == PHOTOS_PER_CALL or not (busy or found) or not arriving
+        ):
+            found.append(group)
+    return found
+
+
+def attempt(job: jobs.Job, ids: list[int], ai: AI) -> str:
+    """Describe one group; what went wrong, if anything."""
+    while True:
+        try:
+            describe(ids, ai)
+        except SearchCancelled:
+            pass
+        except AIError as exc:
+            if isinstance(exc, LimitReached) and pause_for_limit(job, str(exc)):
+                job.stage = ""
+                continue  # the window was reset: the same photos again
+            logger.warning("Could not describe photos: %s", exc)
+            return str(exc)[:300]
+        return ""
+
+
+def describe(ids: list[int], ai: AI) -> None:
+    with Session(get_engine()) as session:
+        group = [draft for draft in (session.get(ItemDraft, i) for i in ids) if draft]
+        ids, photos = [draft.id for draft in group], [media_file(draft.photo) for draft in group]
+        for draft in group:
+            draft.tried = True
+        session.commit()
+    if not ids:
+        return
     answer = ai.extract(
         SeenItems,
-        f"These are {len(group)} photos, each of one item from my wardrobe. Describe the item "
+        f"These are {len(ids)} photos, each of one item from my wardrobe. Describe the item "
         "in every photo, one entry per photo.",
-        images=[media_file(draft.photo) for draft in group],
+        images=photos,
         system=SYSTEM,
         effort="low",
     )
     seen = {item.photo: item for item in answer.items}
-    session.expire_all()
-    profile = get_profile(session)
-    for number, draft_id in enumerate(ids, 1):
-        draft = session.get(ItemDraft, draft_id)  # removed or already added: None
-        if draft is not None and number in seen:
-            fill_in(draft, seen[number], profile)
-            session.add(draft)
-    session.commit()
+    with Session(get_engine()) as session:
+        profile = get_profile(session)
+        for number, draft_id in enumerate(ids, 1):
+            draft = session.get(ItemDraft, draft_id)  # removed or already added: None
+            if draft is not None and number in seen:
+                fill_in(draft, seen[number], profile)
+                session.add(draft)
+        session.commit()
 
 
 def fill_in(draft: ItemDraft, seen: SeenItem, profile) -> None:
@@ -204,9 +272,13 @@ def save_fields(session: Session, form: Mapping[str, str], typed: bool = True) -
     changed: dict[int, ItemDraft] = {}
     for key, value in form.items():
         field, _, number = key.partition("-")
-        if field not in EDITABLE or not number.isdigit():
+        if field not in (*EDITABLE, "tick") or not number.isdigit():
             continue
         draft = session.get(ItemDraft, int(number))
+        if draft is not None and field == "tick":
+            draft.ticked = value == "1"
+            session.add(draft)
+            continue
         value = str(value).strip()[:200]
         if draft is None or (not value and not typed):
             continue
@@ -215,6 +287,7 @@ def save_fields(session: Session, form: Mapping[str, str], typed: bool = True) -
         if value == getattr(draft, field):
             continue
         setattr(draft, field, value)
+        draft.ticked = None  # looked at by the owner: to be added
         draft.edited = ",".join(sorted(draft.edited_fields | {field}))
         changed[draft.id] = draft
         if field == "category" and value and "size" not in draft.edited_fields:
