@@ -247,8 +247,9 @@
       check.querySelectorAll(".draft[data-waiting]").forEach(function (row) {
         var fresh = page.getElementById(row.id);
         if (!fresh || "waiting" in fresh.dataset || row.contains(document.activeElement)) return;
-        fresh.querySelector(".draft-body").open = row.querySelector(".draft-body").open;
-        row.replaceWith(document.importNode(fresh, true)); // a copy: sort() needs the whole page
+        var copy = document.importNode(fresh, true); // sort() needs the page as it came
+        copy.querySelector(".draft-body").open = row.querySelector(".draft-body").open;
+        row.replaceWith(copy);
       });
       if (!("working" in state.dataset) && !typing()) sort(page);
       document.getElementById("import-state").replaceWith(document.adoptNode(state));

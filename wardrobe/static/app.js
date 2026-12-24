@@ -444,7 +444,7 @@
   // ---- A form that reloads the same page keeps the reader where they were ----
   var PLACE = "scroll:" + location.pathname;
   document.addEventListener("submit", function (event) {
-    if (event.defaultPrevented || event.target.method !== "post") return;
+    if (event.defaultPrevented || event.target.method !== "post" || "leaves" in event.target.dataset) return;
     try { sessionStorage.setItem(PLACE, scrollY + ":" + Date.now()); } catch (e) {}
   });
   try {

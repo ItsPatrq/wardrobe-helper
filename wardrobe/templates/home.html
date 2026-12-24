@@ -38,7 +38,7 @@
   <li><a href="/buy?show=want"><span class="todo-text"><strong>{{ summary.want }} wanted · {{ money(summary.want_total, settings().currency) }}</strong><span>{% if summary.want_gone %}{{ summary.want_gone }} second-hand find{{ '' if summary.want_gone == 1 else 's' }} may be gone: check {{ 'it' if summary.want_gone == 1 else 'them' }} first{% elif summary.want_ready %}{{ summary.want_ready }} ready to buy: your size and the price are confirmed{% else %}Open them shop by shop and confirm the price{% endif %}</span></span></a></li>
   {% endif %}
   {% if running %}
-  <li><a href="/searches"><span class="todo-text"><strong>{{ running|length }} search{{ '' if running|length == 1 else 'es' }} running</strong><span>{{ running[0].title }}</span></span><span class="spinner"></span></a></li>
+  <li><a href="/searches"><span class="todo-text"><strong>{{ running|length }} running</strong><span>{{ running[0].title }}</span></span><span class="spinner"></span></a></li>
   {% elif finished %}
   <li><a href="{{ finished.href }}"><span class="todo-text"><strong>{{ 'Search failed' if finished.error else 'Search finished' }}</strong><span>{{ finished.title }}{% if finished.error %}: {{ finished.error|truncate(80) }}{% endif %}</span></span></a></li>
   {% endif %}

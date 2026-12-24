@@ -95,7 +95,7 @@ def prepare(piece: InspirationPiece, products: Sequence[Product], reference: Pat
             else "It is a plain piece, maybe partly hidden in photo 1: it looks alike when the "
             "kind, colour and overall cut agree; only reject clear mismatches."
         )
-        + "\n\n"
+        + " An offer made for children, or shown on a child, never looks alike.\n\n"
         + "\n".join(lines)
     )
     return Check(bool(piece.signature), [p.id for p in products], prompt, photos, folder)

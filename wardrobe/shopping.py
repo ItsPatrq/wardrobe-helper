@@ -219,6 +219,7 @@ def describe(piece: InspirationPiece) -> str:
 
 RULES = (
     "Rules:\n"
+    "- Only clothes for adults: never children's, boys', girls' or junior items.\n"
     "- The photo of the piece is the reference. Every offer except the exact item must "
     "have the signature features and look like the photo at a glance; a product that "
     "only shares the category and colour (e.g. a plain tank top for an open-knit one) "

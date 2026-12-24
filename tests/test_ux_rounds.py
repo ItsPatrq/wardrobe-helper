@@ -832,3 +832,14 @@ def test_buying_one_after_all_puts_it_on_the_list(client, session):
     assert piece.decision == Decision.WANT and done["text"] == f"Wanted: {piece.name}"
     page = client.get(f"/inspirations/{piece.inspiration_id}").text
     assert "You own one like this" not in page and "Use mine" in page
+
+
+def test_searches_and_photo_checks_leave_out_clothes_for_children(client, session):
+    from tests.helpers import FakeAI
+    from wardrobe import photo_check, shopping
+    from wardrobe.config import get_settings
+
+    piece = add_pieces(session, 1)[0]
+    check = photo_check.prepare(piece, [], get_settings().data_dir / "piece.jpg")
+    photo_check.judge(check, FakeAI(photo_check.PhotoCheck(verdicts=[])))
+    assert "children" in check.prompt and "Only clothes for adults" in shopping.RULES

@@ -14,7 +14,7 @@
 {% elif missed %}<p class="banner">Choose a kind and a name for each photo.</p>
 {% else %}<p class="muted">Look at the kind, name and size. Press a line to change it.</p>{% endif %}
 </div>
-<form id="check" method="post" action="/wardrobe/import/add">
+<form id="check" data-leaves method="post" action="/wardrobe/import/add">
   <button class="visually-hidden" tabindex="-1" aria-hidden="true">Add</button>{# what Enter presses without JavaScript, instead of the first Remove #}
   <div id="draft-groups">
   {% for group, members in groups if members %}
