@@ -646,9 +646,6 @@ a.menu-item:hover { text-decoration: none; }
 }
 @media (max-width: 760px) {
   .wardrobe-grid .thumb { aspect-ratio: 1; }
-  .deal-strip { display: flex; overflow-x: auto; gap: .6rem; padding-bottom: .4rem; }
-  .deal-strip .card { flex: 0 0 160px; padding: .5rem; font-size: .86rem; }
-  .deal-strip .pphoto > * { aspect-ratio: 1 !important; }
   .offer-for { flex-basis: 100%; padding-left: calc(56px + .8rem); }
   .pick-bar { margin: 0 -.5rem; bottom: .4rem; }
 }
