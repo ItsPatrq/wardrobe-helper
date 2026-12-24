@@ -19,7 +19,7 @@
     <label class="pick-row">
       <input type="checkbox" name="piece_id" value="{{ row.piece.id }}">
       {% if row.piece.crop %}<img class="crop" src="/media/{{ row.piece.crop }}" alt="" loading="lazy">{% else %}<span class="crop"></span>{% endif %}
-      <span><strong>{{ row.piece.name }}</strong><br><span class="muted small">{% if row.offers %}{{ row.offers }} offer{{ '' if row.offers == 1 else 's' }}, none in your size{% else %}no offers{% endif %} · last search: {{ row.piece.searched_with or 'unknown' }} · <a href="/inspirations/{{ row.looks[0].id }}#piece-{{ row.piece.id }}">{{ row.looks[0].title or 'look' }}</a></span></span>
+      <span><strong>{{ row.piece.name }}</strong><br><span class="muted small">{% if row.offers %}{{ row.offers }} offer{{ '' if row.offers == 1 else 's' }}, none in your size{% else %}no offers{% endif %} · {{ 'last search: ' ~ row.piece.searched_with if row.piece.searched_with else 'searched earlier' }} · <a href="/inspirations/{{ row.looks[0].id }}#piece-{{ row.piece.id }}">{{ row.looks[0].title or 'look' }}</a></span></span>
     </label>
     {% endfor %}
   </fieldset>

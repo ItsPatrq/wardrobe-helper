@@ -184,15 +184,18 @@ def to_decide(
     max_price: float | None = None,
     look: int | None = None,
     deal: bool = False,
+    only: set[int] | None = None,
 ) -> list[BuyRow]:
     """The queue of decide mode: what can be ordered with the least doubt comes first
-    (size and price confirmed, then the price only), newest looks first within that."""
+    (size and price confirmed, then the price only), newest looks first within that.
+    ``only``: the ids of the pieces to choose from."""
     chosen = [
         row
         for row in shown_in(rows, "open", size, deal)
         if (not category or row.piece.category == category)
         and (max_price is None or row.best.local_total <= max_price)
         and (look is None or look in [i.id for i in row.looks])
+        and (only is None or row.piece.id in only)
     ]
     return sorted(chosen, key=lambda r: 0 if r.ready else 1 if r.best.verified else 2)
 

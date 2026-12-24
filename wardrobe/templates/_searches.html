@@ -6,7 +6,7 @@
   {% for job in running %}
   <li class="job{{ ' paused' if job.paused }}">
     <span class="spinner"></span>
-    {% if job.kind == 'look' and photos.get(job.inspiration_id) %}<img class="job-photo" src="/media/{{ photos[job.inspiration_id]|thumb }}" alt="">{% endif %}<div><a href="{{ job.href }}"><strong>{{ job.title }}</strong></a><span class="muted small"> · {{ job.kind }}{% if job.external %} · started outside the web app{% endif %}</span><br><span class="small">{{ 'cancelling…' if job.cancelled else job.stage }} · {{ job.seconds|duration }}{% set used = usage_since(job.limits_at_start) %}{% if used.get('five_hour') %} · ≈ {{ '%.0f'|format(used.five_hour) }}% of 5 h so far{% endif %}</span></div>
+    {% if job.kind == 'look' and photos.get(job.inspiration_id) %}<img class="job-photo" src="/media/{{ photos[job.inspiration_id]|thumb }}" alt="">{% endif %}<div><a href="{{ job.href }}"><strong>{{ job.title }}</strong></a><span class="muted small"> · {{ job.kind }}{% if job.external %} · started outside the web app{% endif %}</span><br><span class="small">{{ 'cancelling…' if job.cancelled else job.stage }}{% if job.stage != 'queued' %} · {{ job.seconds|duration }}{% endif %}{% set used = usage_since(job.limits_at_start) if job.begun else {} %}{% if used.get('five_hour') %} · ≈ {{ '%.0f'|format(used.five_hour) }}% of 5 h so far{% endif %}</span></div>
     {% if not job.cancelled %}<form method="post" action="/searches/{{ job.id }}/cancel" hx-post="/searches/{{ job.id }}/cancel" hx-target="#search-list"><button class="secondary small">Cancel</button></form>{% endif %}
   </li>
   {% endfor %}
@@ -20,7 +20,7 @@
   {% for job in done %}
   <li class="job finished">
     <span class="dot {{ job.stage }}"></span>
-    {% if job.kind == 'look' and photos.get(job.inspiration_id) %}<img class="job-photo" src="/media/{{ photos[job.inspiration_id]|thumb }}" alt="">{% endif %}<div><a href="{{ job.href }}">{{ job.title }}</a><span class="muted small"> · {{ job.kind }}</span><br><span class="small muted">{{ job.stage }} after {{ job.seconds|duration }}{% if job.used_five_hour %} · ≈ {{ '%.0f'|format(job.used_five_hour) }}% of 5 h{% endif %}{% if job.error %} — {{ job.error }}{% endif %}</span></div>
+    {% if job.kind == 'look' and photos.get(job.inspiration_id) %}<img class="job-photo" src="/media/{{ photos[job.inspiration_id]|thumb }}" alt="">{% endif %}<div><a href="{{ job.href }}">{{ job.title }}</a><span class="muted small"> · {{ job.kind }}</span><br>{% set result = search_result(job) %}{% if result %}<span class="small{{ ' news' if job.price_after is not none and job.best_after != job.best_before }}">{{ result }}</span><br>{% endif %}<span class="small muted">{% if job.stage == 'cancelled' and not job.seconds %}cancelled before it started{% else %}{{ job.stage }} after {{ job.seconds|duration }}{% endif %}{% if job.used_five_hour %} · ≈ {{ '%.0f'|format(job.used_five_hour) }}% of 5 h{% endif %}{% if job.error %} — {{ job.error }}{% endif %}</span></div>
     {% if job.id in again and ai_enabled() %}<form method="post" action="{{ again[job.id].url }}"><input type="hidden" name="mode" value="{{ again[job.id].mode }}"><button class="secondary small" aria-label="Try again: {{ job.title }}">Try again</button></form>{% endif %}
   </li>
   {% endfor %}

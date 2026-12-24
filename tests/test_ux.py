@@ -202,7 +202,8 @@ def test_jobs_of_dead_processes_end_as_interrupted(client, session, monkeypatch)
 
 def test_usage_estimates_come_from_finished_jobs(client, session):
     for used in (10.0, 20.0, 30.0):
-        session.add(JobRecord(kind="search (thorough)", used_five_hour=used, finished=time.time()))
+        session.add(JobRecord(kind="search (thorough)", stage="done", used_five_hour=used,
+                              finished=time.time()))  # fmt: skip
     session.commit()
     assert jobs.estimate("search (thorough)") == 20.0
     assert jobs.estimate("search (quick)") is None

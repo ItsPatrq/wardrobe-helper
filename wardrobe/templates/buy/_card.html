@@ -3,7 +3,7 @@
 {% set url = '/buy/pieces/%d'|format(piece.id) %}
 <article class="dk-card" data-piece="{{ piece.id }}" data-price="{{ p.local_total if p else 0 }}" aria-labelledby="dk-name">
   <div class="dk-photos">
-    <figure>{{ piece_image(piece) }}<figcaption>Your look</figcaption></figure>
+    <figure>{{ piece_image(piece, wide=true) }}<figcaption>Your look</figcaption></figure>
     <figure>{% if p %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open this offer at {{ p.shop }}">{{ offer_image(p) }}</a>{% else %}<span class="oimg"></span>{% endif %}<figcaption>This offer</figcaption></figure>
   </div>
   <div class="dk-info">
@@ -11,8 +11,10 @@
     <p class="muted small">from <a href="/inspirations/{{ look.id }}#piece-{{ piece.id }}">{{ look.title or 'Untitled look' }}</a>{% if row.looks|length > 1 %} and {{ row.looks|length - 1 }} more{% endif %}</p>
     {% if p %}
     <p class="row"><span class="price">{{ product_price(p) }}</span> <span class="muted small">{{ delivery(p) }}</span> {{ size_badge(p) }}{% if piece.chosen_id == p.id %} <span class="tag">your pick</span>{% endif %}</p>
+    {% if news %}<p class="small news">{{ news }}</p>{% endif %}
     <a class="buy-title" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" data-act="open">{{ p.title or p.url }} ↗</a>
     <p class="flags small"><span>{{ p.shop }}{% if p.match == Match.SECOND_HAND %} · second-hand, found {{ p.created_at|days_ago }}{% elif p.match == Match.EXACT %} · the original{% endif %}</span> {{ check_flag(p) }}</p>
+    {% if p.may_be_gone %}{% set new = piece.offers()|selectattr('buyable')|rejectattr('match', 'eq', Match.SECOND_HAND)|first %}{% if new %}<p class="small muted">New from {{ money(new.local_total, settings().currency) }} at {{ shop_label(new) }}</p>{% endif %}{% endif %}
     {% else %}
     <p>No offer left that you can buy. Skip it, or keep it for a deeper search.</p>
     {% endif %}

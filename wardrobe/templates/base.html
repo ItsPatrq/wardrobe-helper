@@ -44,7 +44,7 @@
   <main class="container" id="main" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
-  <dialog id="zoom" class="zoom" aria-label="Photo"><img alt=""><button type="button" class="secondary">Close</button></dialog>
+  <dialog id="zoom" class="zoom" aria-label="Photo"><span class="zoom-photo"><img alt=""></span><button type="button" class="secondary">Close</button></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 {% block scripts %}{% endblock %}
 </body>

@@ -16,7 +16,7 @@
 </p>
 
 {% if show == 'open' and counts.open %}
-<p><a class="button wide" href="/buy/decide{{ {'size': 1 if size, 'deal': 1 if deal}|query }}">Decide {{ 'these' if size or deal else 'one by one' }} · <span data-count="open">{{ counts.open }}</span></a></p>
+<p class="buy-start"><a class="button wide" href="/buy/decide{{ {'size': 1 if size, 'deal': 1 if deal}|query }}">Decide {{ 'these' if size or deal else 'one by one' }} · <span data-count="open">{{ counts.open }}</span></a>{% if alike and not (size or deal) %} <a class="button secondary wide" href="/buy/kinds">Compare similar pieces · {{ alike }}</a>{% endif %}</p>
 {% endif %}
 <form class="filters" method="get" action="/buy">
   <div class="chips" role="group" aria-label="Show">

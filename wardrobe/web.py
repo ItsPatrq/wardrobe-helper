@@ -4,6 +4,7 @@ import json
 import re
 import time
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode, urlparse
@@ -12,13 +13,15 @@ from fastapi import Depends, Form, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
+from PIL import Image
 from sqlmodel import Session
 
-from wardrobe import jobs, limits
+from wardrobe import jobs, limits, results
 from wardrobe.ai import NOT_CONFIGURED, ai_enabled
 from wardrobe.buying import best_offer, shop_label
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
+from wardrobe.kinds import counted, kind_of, plural
 from wardrobe.matching import owned_like
 from wardrobe.models import (
     WEAR_ORDER,
@@ -32,7 +35,7 @@ from wardrobe.models import (
     Match,
     Season,
 )
-from wardrobe.storage import thumb_of
+from wardrobe.storage import media_file, thumb_of
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 STATIC = Path(__file__).parent / "static"
@@ -294,6 +297,58 @@ def by_category(items) -> list[tuple[Category, list]]:
     return [(category, members) for category, members in groups if members]
 
 
+def search_cost(pieces: int, mode: str = "thorough") -> str:
+    """What searching this many pieces takes: "≈ 42% of 5 h, about 15 min" ("" when no
+    such search was finished yet)."""
+    used = jobs.estimate(f"search ({mode})")
+    if not used or not pieces:
+        return ""
+    minutes = jobs.estimate_minutes(f"search ({mode})")
+    share = round(used * pieces)
+    text = f"≈ {share}% of 5 h" if share <= 100 else f"≈ {share / 100:.1f} five-hour windows"
+    return text + (f", about {max(1, round(minutes * pieces))} min" if minutes else "")
+
+
+@lru_cache(maxsize=512)
+def photo_size(path: str) -> tuple[int, int]:
+    """Width and height of a stored photo; (0, 0) when it cannot be read."""
+    try:
+        with Image.open(media_file(path)) as image:
+            return image.size
+    except (OSError, ValueError):
+        return 0, 0
+
+
+def outline(piece) -> str:
+    """Where the piece is in its photo, as "left,top,right,bottom" fractions; "" if unknown."""
+    box = (piece.box_left, piece.box_top, piece.box_right, piece.box_bottom)
+    return "" if None in box else ",".join(f"{side:.4f}" for side in box)
+
+
+SMALL_PIECE = 0.03  # share of the photo below which a cut-out alone says little
+CLOSE_UP = 3  # how many times the piece's own size is shown around it
+
+
+def close_up(piece) -> dict | None:
+    """The part of the photo around a small piece, with the piece's place in it (pixels);
+    None for a piece large enough to be recognised by itself."""
+    if not outline(piece):
+        return None
+    width, height = photo_size(piece.inspiration.photo)
+    x, y = piece.box_left * width, piece.box_top * height
+    w, h = piece.box_right * width - x, piece.box_bottom * height - y
+    if not width or w * h >= SMALL_PIECE * width * height:
+        return None
+    side_w, side_h = min(width, w * CLOSE_UP), min(height, h * CLOSE_UP)
+    left = min(max(0, x + w / 2 - side_w / 2), width - side_w)
+    top = min(max(0, y + h / 2 - side_h / 2), height - side_h)
+    return {
+        "view": f"{left:.0f} {top:.0f} {side_w:.0f} {side_h:.0f}",
+        "width": width, "height": height,
+        "x": round(x), "y": round(y), "w": round(w), "h": round(h),
+    }  # fmt: skip
+
+
 def long_date(day) -> str:
     """Like Tuesday 22 December, with the year when it is not this one."""
     year = "" if day.year == date.today().year else f" {day.year}"
@@ -313,6 +368,15 @@ templates.env.globals.update(
     best_offer=best_offer,
     shop_label=shop_label,
     usage_estimate=jobs.estimate,
+    search_cost=search_cost,
+    outline=outline,
+    close_up=close_up,
+    photo_size=photo_size,
+    search_result=results.sentence,
+    is_new_offer=results.is_new,
+    kind_of=kind_of,
+    plural=plural,
+    counted=counted,
 )
 templates.env.filters["query"] = lambda values: (
     "?" + urlencode({k: v for k, v in values.items() if v}) if any(values.values()) else ""

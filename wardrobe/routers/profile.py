@@ -2,9 +2,11 @@
 
 import re
 from contextlib import suppress
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Form, Request
 
+from wardrobe.kinds import unmute
 from wardrobe.models import Gender
 from wardrobe.profile import (
     MEASUREMENTS,
@@ -44,6 +46,7 @@ def profile_page(request: Request, profile, saved: bool = False, wrong: dict | N
             "sizes": SIZES,
             "saved": saved,
             "wrong": wrong or {},
+            "muted_kinds": [kind for kind in profile.muted_kinds.split(",") if kind],
             "genders": [Gender.MEN, Gender.WOMEN, Gender.ANY],
         },
     )
@@ -52,6 +55,13 @@ def profile_page(request: Request, profile, saved: bool = False, wrong: dict | N
 @router.get("")
 def show_profile(request: Request, session: SessionDep, saved: bool = False):
     return profile_page(request, get_profile(session), saved)
+
+
+@router.post("/kinds/allow")
+def allow_kind(session: SessionDep, kind: Annotated[str, Form()]):
+    """Search this kind of piece in new looks again."""
+    unmute(session, kind)
+    return redirect("/profile#kinds")
 
 
 @router.post("")

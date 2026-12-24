@@ -485,7 +485,7 @@ def find_products(
     photo = reference_photo(piece)
     result = run_search(search_prompts(piece, mode, lookalike_ceiling=False), ai, photo, mode)
     added = save_products(session, piece, result)
-    piece.searched_with = mode.name
+    piece.note_depth(mode.name)
     return _verify_and_check(session, piece, added, photo, ai, mode)
 
 

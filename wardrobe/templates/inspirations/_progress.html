@@ -2,7 +2,7 @@
    fragment while the stage is unchanged and asks htmx to reload the page otherwise. #}
 {% set cancelling = jobs_for(inspiration_id=inspiration.id)|selectattr('cancelled')|list %}
 <div class="banner" hx-get="/inspirations/{{ inspiration.id }}/progress?seen={{ inspiration.status.value }}" hx-trigger="every 4s" hx-swap="outerHTML">
-  <span class="spinner"></span><span>{% if cancelling %}Cancelling…{% else %}{{ inspiration.status_detail or 'Waiting to start' }} — this page updates by itself.{% endif %}</span>
+  <span class="spinner"></span><span>{% if cancelling %}Cancelling…{% else %}{{ (jobs_for(inspiration_id=inspiration.id)|selectattr('paused')|map(attribute='stage')|first|default('', true)|capitalize) or inspiration.status_detail or 'Waiting to start' }} — this page updates by itself.{% endif %}</span>
   <span class="spacer"></span>
   {% if not cancelling %}<form method="post" action="/inspirations/{{ inspiration.id }}/cancel" hx-post="/inspirations/{{ inspiration.id }}/cancel" hx-target="closest .banner" hx-swap="outerHTML"><button class="ghost small">Cancel</button></form>{% endif %}
 </div>

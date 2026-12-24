@@ -39,6 +39,10 @@
   {% endif %}
   {% if running %}
   <li><a href="/searches"><span class="todo-text"><strong>{{ running|length }} running</strong><span>{{ running[0].title }}</span></span><span class="spinner"></span></a></li>
+  {% elif found %}
+  <li><a href="/buy/decide?found=1"><span class="todo-text"><strong>{% if searched %}{{ searched }} search{{ '' if searched == 1 else 'es' }} finished{% else %}Better offers were found{% endif %}</strong><span>{% if searched %}{{ search_summary }}. {% endif %}Decide {{ 'the one' if found == 1 else 'these %d'|format(found) }} with news</span></span></a></li>
+  {% elif searched %}
+  <li><a href="/searches"><span class="todo-text"><strong>{{ searched }} search{{ '' if searched == 1 else 'es' }} finished</strong><span>{{ search_summary }}</span></span></a></li>
   {% elif finished %}
   <li><a href="{{ finished.href }}"><span class="todo-text"><strong>{{ 'Search failed' if finished.error else 'Search finished' }}</strong><span>{{ finished.title }}{% if finished.error %}: {{ finished.error|truncate(80) }}{% endif %}</span></span></a></li>
   {% endif %}

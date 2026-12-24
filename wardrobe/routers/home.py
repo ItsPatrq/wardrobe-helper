@@ -5,12 +5,13 @@ import time
 from fastapi import APIRouter, Request
 from sqlmodel import col, func, select
 
-from wardrobe import jobs
+from wardrobe import jobs, results
 from wardrobe.buying import UNDECIDED, BuyRow, buy_rows, summary, to_decide
 from wardrobe.catalogue import owned_items
 from wardrobe.clothes import JOB_KIND
 from wardrobe.models import Decision, Inspiration, Item, ItemStatus, Product
 from wardrobe.outfits import Suggestion, current_season, suggest, worn_today
+from wardrobe.routers.buy import news
 from wardrobe.web import SessionDep, templates
 
 router = APIRouter(tags=["home"])
@@ -35,6 +36,8 @@ def home(request: Request, session: SessionDep, done: str = "", added: str = "")
     rows = buy_rows(session)
     wearing = worn_today(session)
     recent = [job for job in jobs.all_jobs() if job.active or time.time() - job.finished < DAY]
+    searched = [job for job in recent if results.outcome(job)]
+    fresh = news(session, rows)
     return templates.TemplateResponse(
         request,
         "home.html",
@@ -53,6 +56,9 @@ def home(request: Request, session: SessionDep, done: str = "", added: str = "")
                 ),
                 None,
             ),
+            "searched": len(searched),
+            "search_summary": results.summary(searched),
+            "found": len(to_decide(rows, only=set(fresh))),
             "wearing": wearing,
             "idea": None if wearing else first_idea(session),
             "deals": deals_for_owner(rows),

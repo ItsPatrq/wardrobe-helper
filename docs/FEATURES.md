@@ -174,6 +174,10 @@ the end and never count as the cheapest.
   real deal ×0.90, the original item ×0.95. Offers out of the owner's size never win.
 - Want / Skip / Bought per piece, saved in place with an undo. Bought stops price checks
   for the piece's offers and offers to add it to the wardrobe.
+- **Similar pieces** (`/buy/kinds`): all 14 belts of all looks on one screen, the largest
+  kind first. Picked ones are wanted, the others on the page are skipped, with undo.
+  "Skip all, and stop searching for belts" keeps that kind out of the searches of new looks;
+  My sizes lists such kinds and allows them again.
 - **Decide mode** (`/buy/decide`): one piece per screen, the photo of the look beside the
   offer, with keys (S, L, W, B), "Later", undo, another offer to pick instead, filters
   (category, size, price, real deals) and "Skip all" for a category. It keeps its place.
@@ -289,6 +293,15 @@ the end and never count as the cheapest.
 - When the Claude usage limit is reached, a search pauses ("paused: usage limit
   reached, resumes at 17:41") and continues after the reset instead of failing. A reset
   more than six hours away (the weekly limit) still fails the search.
+- Each search notes the best buy before and after it, and says what changed ("Cheaper: 22 zł,
+  was 118 zł · 9 new offers") on Searches, Home, the look and in decide mode; offers from the
+  last search carry a "new" tag, and Home opens decide mode with just the pieces with news.
+- A look says how many of its pieces were searched thoroughly and searches the others, one
+  after another, waiting for the usage limit when needed. Time and usage count from a
+  search's own turn, not from when it was queued.
+- The piece meant is outlined in the look's photo: in decide mode for small pieces, in the
+  large photo, and beside the pieces of a look. For looks analysed before this existed, run
+  `uv run scripts/rebuild_boxes.py` once (no AI).
 - The search menu shows how much of the 5-hour limit a quick or thorough search usually
   takes, from the median of past searches.
 - Looks list filters (with a real deal, pieces not found, not searched, not analysed,

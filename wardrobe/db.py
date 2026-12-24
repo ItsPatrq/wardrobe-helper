@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import Enum
 from functools import lru_cache
+from itertools import pairwise
 
 from sqlalchemy import Engine, event, inspect, text
 from sqlmodel import Session, SQLModel, create_engine
@@ -115,6 +116,8 @@ def backfill(engine: Engine, added: set[str]) -> None:
     """Fill new columns of existing rows where their value can be worked out."""
     if "product.paused_by_purchase" in added:  # same version: prices compared by currency
         repair_prices(engine)
+    if "jobrecord.new_offers" in added:  # same version: a queued job counts from its turn
+        repair_usage(engine)
     if "pricepoint.verified" in added:
         # Only a product's first price can come from a search; later ones were page reads.
         with engine.begin() as connection:
@@ -143,6 +146,37 @@ def repair_prices(engine: Engine) -> None:
             f"WHERE EXISTS (SELECT 1 {here})",
         ):
             connection.execute(text(statement))
+
+
+def repair_usage(engine: Engine) -> None:
+    """Searches queued together were each charged for all that ran before them. Give each
+    its own time and share of the usage limit, and the ones that never ran none."""
+    query = text(
+        "SELECT id, pid, started, finished, used_five_hour, stage FROM jobrecord "
+        "WHERE piece_id IS NOT NULL AND finished IS NOT NULL ORDER BY pid, started, finished"
+    )
+    with engine.begin() as connection:
+        queues: list[list] = []
+        for row in connection.execute(query).all():
+            last = queues[-1][-1] if queues else None
+            if last is not None and last.pid == row.pid and row.started - last.started < 5:
+                queues[-1].append(row)
+            else:
+                queues.append([row])
+        for queue in queues:
+            ordered = sorted(queue, key=lambda r: (r.finished, r.id))
+            for before, row in pairwise(ordered):
+                started, used = before.finished, row.used_five_hour
+                if row.stage == "cancelled" and row.finished - started < 5:
+                    started, used = row.finished, None  # never had its turn
+                elif used is not None and before.used_five_hour is not None:
+                    # Lower than the one before: the 5-hour window was reset in between.
+                    fresh = used < before.used_five_hour
+                    used = used if fresh else used - before.used_five_hour
+                connection.execute(
+                    text("UPDATE jobrecord SET started = :s, used_five_hour = :u WHERE id = :i"),
+                    {"s": started, "u": used, "i": row.id},
+                )
 
 
 @contextmanager

@@ -35,12 +35,13 @@
 </section>
 
 {% if ai_enabled() and pending %}
-{% set cost = usage_estimate('look') %}
+{% set cost = (usage_estimate('search (quick)') or 0) if pending|map(attribute='pieces')|select|list|length == pending|length else 0 %}
+{% set left = pending|sum(attribute='unsearched') %}
 {% set some = 'this look' if pending|length == 1 else '%d looks'|format(pending|length) %}
-<form class="banner spread" method="post" action="/inspirations/shop-all"{% if pending|length > 1 %} onsubmit="return confirm('Search shops for {{ some }}? This uses your Claude limit{% if cost %}, about {{ (cost * pending|length)|round|int }}% of a 5-hour window{% endif %}.')"{% endif %}>
+<form class="banner spread" method="post" action="/inspirations/shop-all"{% if pending|length > 1 %} onsubmit="return confirm('Search shops for {{ some }}? This uses your Claude limit{% if cost %}, about {{ (cost * left)|round|int }}% of a 5-hour window{% endif %}.')"{% endif %}>
   <input type="hidden" name="source" value="{{ source }}">
   <span>{{ pending|length }} look{{ '' if pending|length == 1 else 's' }} with pieces not searched yet.</span>
-  <button>Search {{ some }}{% if cost %} · ≈ {{ (cost * pending|length)|round|int }}% of 5 h{% endif %}</button>
+  <button>Search {{ some }}{% if cost %} · ≈ {{ (cost * left)|round|int }}% of 5 h{% endif %}</button>
 </form>
 {% endif %}
 {% if source %}
@@ -57,7 +58,7 @@
   <div class="chips" role="group" aria-label="Show looks">
     {% set base = '?' ~ ({'source': source, 'q': q}|urlencode ~ '&' if source or q else '') %}
     <a class="chip{{ ' active' if not show }}" href="{{ base }}sort={{ sort }}">All <span class="count">{{ every|length }}</span></a>
-    {% for key, label in [('deal', 'With a real deal'), ('missing', 'Pieces not found'), ('unsearched', 'Not searched'), ('unanalysed', 'Not analysed'), ('working', 'Running or failed')] %}
+    {% for key, label in [('deal', 'With a real deal'), ('missing', 'Pieces not found'), ('unsearched', 'Not searched'), ('shallow', 'Not searched thoroughly'), ('unanalysed', 'Not analysed'), ('working', 'Running or failed')] %}
     {% if counts[key] or show == key %}<a class="chip{{ ' active' if show == key }}" href="{{ base }}show={{ key }}&sort={{ sort }}">{{ label }} <span class="count">{{ counts[key] }}</span></a>{% endif %}
     {% endfor %}
   </div>
@@ -77,7 +78,7 @@
     <div class="media-wrap">{{ photo(insp.photo, insp.title or 'Look', small=true) }}{{ status_badge(insp, exceptions=true) }}{% if insp.id in deals %}<span class="badge deal">real deal</span>{% endif %}</div>
     <strong>{{ insp.title or 'Untitled look' }}</strong>
     <div class="meta">
-      <span class="muted small">{{ insp.pieces|length }} piece{{ '' if insp.pieces|length == 1 else 's' }}{% set shared = insp.pieces|selectattr('same_as_id')|list %}{% if shared %} · {{ shared|length }} shared{% endif %}</span>
+      <span class="muted small">{{ insp.pieces|length }} piece{{ '' if insp.pieces|length == 1 else 's' }}{% set shared = insp.pieces|selectattr('same_as_id')|list %}{% if show == 'shallow' %} · {{ insp.distinct|selectattr('base.searched_with', 'eq', 'thorough')|list|length }} of {{ insp.distinct|length }} thorough{% elif shared %} · {{ shared|length }} shared{% endif %}</span>
       {% if total and total.originals_found %}<span class="small">originals <span class="price">{{ money(total.originals, total.currency) }}</span></span>{% elif total %}<span class="small muted">best buys {{ money(total.best, total.currency) }}</span>{% endif %}
     </div>
   </a>

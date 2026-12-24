@@ -98,6 +98,18 @@
   }
   if (!restore()) openPiece();
 
+  // ---- With a mouse or the keyboard on a piece, the photo beside it shows which one ----
+  var ring = document.querySelector(".hero-ring");
+  function point(event) {
+    var row = event.target.closest(".pieces > li[data-box]");
+    if (row) window.drawOutline(ring, row.dataset.box);
+    else ring.replaceChildren();
+  }
+  if (ring && matchMedia("(min-width: 761px)").matches) {
+    document.addEventListener("mouseover", point);
+    document.addEventListener("focusin", point);
+  }
+
   // ---- Photos of the same post: the current one in view, swipe or arrow keys to move ----
   var current = document.querySelector(".slides .active");
   if (current) {

@@ -110,6 +110,12 @@ def crop_piece(image: Image.Image, box: Box | None) -> str | None:
     return store_image(image.crop((left, top, right, bottom)), "pieces")
 
 
+def box_columns(box: Box | None) -> dict[str, float]:
+    if box is None or box.right <= box.left or box.bottom <= box.top:
+        return {}
+    return {f"box_{side}": value for side, value in box.model_dump().items()}
+
+
 def analyze(session: Session, inspiration: Inspiration, ai: AI) -> None:
     """Replace the inspiration's pieces with a fresh AI breakdown."""
     known = known_pieces(session, inspiration.id)
@@ -135,6 +141,7 @@ def analyze(session: Session, inspiration: Inspiration, ai: AI) -> None:
         InspirationPiece(
             **detected.model_dump(exclude={"box", "same_as"}),
             crop=crop_piece(image, detected.box),
+            **box_columns(detected.box),
             same_as_id=shared_with(detected),
         )
         for detected in analysis.pieces

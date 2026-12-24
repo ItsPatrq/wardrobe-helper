@@ -11,7 +11,8 @@
 {% endif %}
 <div class="detail">
   <aside class="sticky look-hero"{% if previous %} data-previous="/inspirations/{{ previous.id }}"{% endif %}{% if next %} data-next="/inspirations/{{ next.id }}"{% endif %}>
-    <a href="/media/{{ inspiration.photo }}" data-zoom title="See the photo large">{{ photo(inspiration.photo, inspiration.title) }}</a>
+    {% set size = photo_size(inspiration.photo) %}
+    <a href="/media/{{ inspiration.photo }}" data-zoom title="See the photo large">{{ photo(inspiration.photo, inspiration.title) }}{% if size[0] %}<svg class="hero-ring" viewBox="0 0 {{ size[0] }} {{ size[1] }}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>{% endif %}</a>
   </aside>
   <div class="look-main">
     <header class="look-head">
@@ -43,6 +44,14 @@
       <p class="look-total" id="look-total" data-refresh-offers><span><strong class="price">{{ approx }}{{ money(total.best, total.currency) }}</strong> for {{ 'the one piece' if total.pieces == 1 else ('all %d'|format(total.pieces) if total.priced_pieces == total.pieces else '%d of %d'|format(total.priced_pieces, total.pieces)) ~ ' pieces' }}{{ ' + delivery' if total.plus_shipping }}</span>
         {% if total.originals_found %}<span class="original-total"><strong>{{ approx }}{{ money(total.originals, total.currency) }}</strong> for the originals ({{ total.originals_found }} of {{ total.pieces }} found)</span>{% else %}<span class="muted">no original found</span>{% endif %}</p>
       {% endif %}
+      {% set deepen = inspiration.to_deepen %}{% set every = inspiration.distinct|length %}{% set deep = every - inspiration.distinct|rejectattr('base.searched_with', 'eq', 'thorough')|list|length %}
+      {% set turn = deep_jobs|rejectattr('stage', 'eq', 'queued')|first|default(deep_jobs[0] if deep_jobs else none, true) %}
+      {% if turn %}
+      <div class="look-depth"><span class="small">{% if turn.paused %}{{ turn.stage|capitalize }}{% else %}Searching {{ turn.title }}{% endif %}{% if deep_jobs|length > 1 %} · {{ deep_jobs|length - 1 }} more waiting{% endif %}</span><form method="post" action="/inspirations/{{ inspiration.id }}/cancel"><button class="ghost small">Cancel{{ ' all' if deep_jobs|length > 1 }}</button></form></div>
+      {% elif not working %}
+      <div class="look-depth"><span class="small muted">{% if deep == every %}{{ 'The piece was' if every == 1 else 'All %d pieces were'|format(every) }} searched thoroughly{% else %}{{ deep }} of {{ every }} piece{{ '' if every == 1 else 's' }} searched thoroughly{% endif %}</span>
+        {% if deepen and ai_enabled() %}{% set cost = search_cost(deepen|length) %}<form method="post" action="/inspirations/{{ inspiration.id }}/shop"><input type="hidden" name="mode" value="thorough"><button class="secondary small">Search {{ ('the other %d'|format(deepen|length) if deepen|length > 1 else 'the other one') if deep else ('all %d'|format(every) if deepen|length == every and every > 1 else ('%d'|format(deepen|length) if every > 1 else 'it')) }} thoroughly</button></form>{% if cost %}<span class="small muted">{{ cost }}</span>{% endif %}{% endif %}</div>
+      {% endif %}
       <ul class="pieces">{% for piece, matches in pieces %}{% include "inspirations/_piece.html" %}{% endfor %}</ul>
     </section>
     {% else %}
@@ -63,7 +72,7 @@
     <div class="toolbar">
       {% if not working %}
       {% if pieces %}
-      {{ search_menu('/inspirations/' ~ inspiration.id ~ '/shop', 'Search shops again', primary=true) }}
+      {{ search_menu('/inspirations/' ~ inspiration.id ~ '/shop', 'Search shops again', primary=true, quick=inspiration.distinct|length, deep=(inspiration.to_deepen or inspiration.distinct)|length) }}
       {% endif %}
       {% if ai_enabled() and (pieces or inspiration.status != LookStatus.FAILED) %}<form method="post" action="/inspirations/{{ inspiration.id }}/analyze"><button class="{{ 'secondary' if pieces else '' }}">{{ 'Re-analyse' if pieces else 'Identify pieces &amp; find offers'|safe }}</button></form>{% endif %}
       {% endif %}

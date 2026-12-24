@@ -17,14 +17,17 @@ from fastapi import (
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
 
-from wardrobe import jobs, look
+from wardrobe import jobs, look, results
+from wardrobe.ai import ai_enabled
 from wardrobe.bought import decide
 from wardrobe.buying import best_offer
 from wardrobe.claude_code import look_label, usage_by_label
 from wardrobe.config import get_settings
 from wardrobe.inspirations import add_inspiration
+from wardrobe.kinds import muted_kinds
 from wardrobe.matching import similar_items
 from wardrobe.models import (
+    THOROUGH,
     WORKING,
     Decision,
     Inspiration,
@@ -87,6 +90,7 @@ LOOK_FILTERS = {
     "deal": lambda i: any(p.promo == "real" for piece in i.pieces for p in piece.offers()),
     "missing": lambda i: any(piece.searched and not piece.offers() for piece in i.pieces),
     "unsearched": lambda i: i.unsearched > 0,
+    "shallow": lambda i: bool(i.to_deepen),
     "unanalysed": lambda i: not i.pieces,
     "working": lambda i: i.is_working or i.status == LookStatus.FAILED,
 }  # fmt: skip
@@ -263,6 +267,14 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
             "previous": siblings[place - 1] if place else None,
             "next": siblings[place + 1] if place + 1 < len(siblings) else None,
             "undecided": len(undecided),
+            "muted": muted_kinds(session),
+            "found": results.last_results(session, [p.base.id for p in inspiration.pieces]),
+            "news_of": results.news_of,
+            "deep_jobs": [
+                job
+                for job in active
+                if job.inspiration_id == inspiration.id and job.piece_id is not None
+            ],
             "error": error,
         },
     )
@@ -288,8 +300,15 @@ def shop_again(
     inspiration_id: int,
     mode: Annotated[str, Form()] = "",
 ):
-    """Search shops again for the current pieces (keeps products found earlier)."""
+    """Search shops again for the current pieces (keeps products found earlier).
+
+    A thorough search goes piece by piece, so that it can wait for the usage limit, and
+    leaves out the pieces that had one, unless all of them did."""
     inspiration = get_or_404(session, Inspiration, inspiration_id)
+    if mode == THOROUGH and inspiration.pieces and not inspiration.is_working:
+        if ai_enabled():
+            look.start_queue(inspiration.to_deepen or inspiration.distinct, "search", mode)
+        return detail_url(inspiration_id)
     start_looks(background, session, [inspiration], mode=mode)
     return detail_url(inspiration_id)
 

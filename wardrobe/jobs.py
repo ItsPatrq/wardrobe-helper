@@ -46,6 +46,15 @@ class Job:
     processes: list[subprocess.Popen] = field(default_factory=list, repr=False)
     external: bool = False  # run by another app process (seen through the database)
     used_five_hour: float | None = None  # % of the 5-hour limit used (finished jobs)
+    begun: bool = False  # its work started (a queued job waits for its turn)
+    # What a search of one piece changed (see wardrobe.results).
+    best_before: int | None = None
+    best_after: int | None = None
+    price_before: float | None = None
+    price_after: float | None = None
+    shop_after: str = ""
+    kept_pick: bool = False
+    new_offers: int | None = None
     _checked: float = field(default=0.0, repr=False)  # last cancel check in the database
     _saved: float = field(default=0.0, repr=False)  # last stage save
 
@@ -61,6 +70,11 @@ class Job:
     def paused(self) -> bool:
         return self.stage.startswith("paused")
 
+
+RESULT = (
+    "best_before", "best_after", "price_before", "price_after", "shop_after", "kept_pick",
+    "new_offers",
+)  # fmt: skip
 
 _lock = threading.Lock()
 _fallback_ids = itertools.count(-1, -1)  # when the database is unavailable (never collide)
@@ -88,6 +102,8 @@ def _save(job: Job, **extra) -> int | None:
             record.inspiration_id, record.piece_id = job.inspiration_id, job.piece_id
             record.stage, record.started, record.finished = job.stage, job.started, job.finished
             record.error = job.error
+            for name in RESULT:
+                setattr(record, name, getattr(job, name))
             for key, value in extra.items():
                 setattr(record, key, value)
             session.add(record)
@@ -119,13 +135,25 @@ def set_stage(job: Job, stage: str) -> None:
         _save(job)
 
 
+def begin(job: Job) -> None:
+    """The job's turn has come: its time and usage count from now, not from when it was
+    queued behind others."""
+    from wardrobe.limits import latest
+
+    job.begun, job.started, job.limits_at_start = True, time.time(), latest()
+    if job.id > 0:
+        _save(job)
+
+
 def finish(job: Job, error: str = "") -> None:
     from wardrobe.limits import used_since
 
     job.finished = time.time()
+    if not job.begun:
+        job.started = job.finished  # it took no time and used nothing
     job.error = "" if job.cancelled else error
     job.stage = "cancelled" if job.cancelled else ("failed" if error else "done")
-    job.used_five_hour = used_since(job.limits_at_start).get("five_hour")
+    job.used_five_hour = used_since(job.limits_at_start).get("five_hour") if job.begun else None
     if job.id > 0:
         _save(job, used_five_hour=job.used_five_hour)
 
@@ -171,7 +199,8 @@ def _external() -> list[Job]:
                 found.append(
                     Job(r.id, r.kind, r.title, r.href, r.inspiration_id, r.piece_id, r.stage,
                         r.started, r.finished, r.cancel_requested, r.error, external=True,
-                        used_five_hour=r.used_five_hour)
+                        used_five_hour=r.used_five_hour,
+                        **{name: getattr(r, name) for name in RESULT})
                 )  # fmt: skip
             session.commit()
             return found
@@ -208,6 +237,9 @@ def cancel(job_id: int) -> bool:
     if not job.active:
         return False
     job.cancelled = True
+    if job.piece_id is not None and not job.begun:  # in a queue: no need to wait for its turn
+        finish(job)
+        return True
     for process in list(job.processes):
         if process.poll() is None:
             process.kill()
@@ -276,6 +308,7 @@ def run_as(job: Job, function: Callable[[], object]) -> None:
     from wardrobe.claude_code import CURRENT_LABEL
 
     CURRENT_JOB.set(job.id)
+    begin(job)
     if job.inspiration_id is not None:
         CURRENT_LABEL.set(f"look {job.inspiration_id}")
     try:
@@ -306,10 +339,37 @@ def estimate(kind: str) -> float | None:
         with Session(_engine()) as session:
             used = session.exec(
                 select(JobRecord.used_five_hour)
-                .where(JobRecord.kind == kind, col(JobRecord.used_five_hour) > 0)
+                .where(
+                    JobRecord.kind == kind,
+                    JobRecord.stage == "done",
+                    col(JobRecord.used_five_hour) > 0,
+                )
                 .order_by(col(JobRecord.id).desc())
                 .limit(20)
             ).all()
     except Exception:  # noqa: BLE001
         return None
     return round(median(used), 1) if used else None
+
+
+def estimate_minutes(kind: str) -> float | None:
+    """Typical duration of one job of this kind (median of past jobs)."""
+    from sqlmodel import Session, col, select
+
+    from wardrobe.models import JobRecord
+
+    try:
+        with Session(_engine()) as session:
+            times = session.exec(
+                select(JobRecord.started, JobRecord.finished)
+                .where(
+                    JobRecord.kind == kind,
+                    JobRecord.stage == "done",
+                    col(JobRecord.finished).is_not(None),
+                )
+                .order_by(col(JobRecord.id).desc())
+                .limit(20)
+            ).all()
+    except Exception:  # noqa: BLE001
+        return None
+    return median((end - start) / 60 for start, end in times) if times else None

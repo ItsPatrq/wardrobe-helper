@@ -19,12 +19,13 @@ from pathlib import Path
 from sqlmodel import Session, col, select
 
 from wardrobe import ai as ai_module
-from wardrobe import jobs, limits, transcribe
+from wardrobe import jobs, limits, results, transcribe
 from wardrobe.ai import AI, AIError, LimitReached, SearchCancelled
 from wardrobe.buying import best_offer
 from wardrobe.config import get_settings
 from wardrobe.db import get_engine
 from wardrobe.inspirations import analyze
+from wardrobe.kinds import skip_muted
 from wardrobe.models import WORKING, Inspiration, InspirationPiece, LookStatus, Product
 from wardrobe.photo_check import check_many
 from wardrobe.shopping import (
@@ -49,6 +50,7 @@ PARALLEL_LOOKS = 2  # looks processed at once (each runs its own searches)
 # Shared by every batch: uploads each start their own, and nine looks at once ran the
 # database connection pool dry (each look holds a session for minutes).
 _look_slots = threading.BoundedSemaphore(PARALLEL_LOOKS)
+_queue_turn = threading.Lock()  # queues of piece searches take turns, one piece at a time
 
 
 def set_status(session: Session, inspiration: Inspiration, status: LookStatus, detail: str = ""):
@@ -107,22 +109,22 @@ def shop_pieces(
     A piece shared with another look that was already searched is not searched again.
     New offers are price-checked on the shop pages, then compared with the photo.
     """
-    pieces = list(
-        {
-            piece.base.id: piece.base
-            for piece in inspiration.pieces
-            if not (piece.same_as and piece.searched)
-        }.values()
-    )
+    new = [piece for piece in inspiration.pieces if not (piece.same_as and piece.searched)]
+    pieces = list({piece.base.id: piece.base for piece in skip_muted(session, new)}.values())
     photos = [reference_photo(piece) for piece in pieces]
     prompts = [search_prompts(piece, mode, lookalike_ceiling=False) for piece in pieces]
 
     def search(job: tuple[list[str], Path | None]) -> ProductSearch | AIError:
-        try:
-            piece_prompts, photo = job
-            return run_search(piece_prompts, ai, photo, mode)
-        except AIError as exc:
-            return exc
+        piece_prompts, photo = job
+        while True:
+            try:
+                return run_search(piece_prompts, ai, photo, mode)
+            except LimitReached as exc:
+                running = jobs.get(jobs.CURRENT_JOB.get() or 0)
+                if running is None or not pause_for_limit(running, str(exc)):
+                    return exc
+            except AIError as exc:
+                return exc
 
     errors, found = [], {}
     with ThreadPoolExecutor(PARALLEL_SEARCHES) as pool:
@@ -132,7 +134,7 @@ def shop_pieces(
                 errors.append(f"{piece.name}: {result}")
             else:
                 found[piece.id] = save_products(session, piece, result)
-                piece.searched_with = mode.name
+                piece.note_depth(mode.name)
             detail = f"Searching shops: {done} of {len(pieces)} pieces"
             set_status(session, inspiration, LookStatus.SHOPPING, detail)  # commits products too
     set_status(session, inspiration, LookStatus.SHOPPING, "Checking prices on shop pages")
@@ -277,7 +279,7 @@ def search_piece(job_id: int, piece_id: int, kind: str, mode_name: str) -> None:
     """Background entry point for one piece's search (see ``start_piece_search``)."""
     job = jobs.get(job_id)
     ai = ai_module.get_ai()
-    if job is None:
+    if job is None or not job.active:  # cancelled while it waited
         return
     if ai is None or job.cancelled:
         jobs.finish(job, "" if job.cancelled else ai_module.NOT_CONFIGURED)
@@ -289,6 +291,7 @@ def search_piece(job_id: int, piece_id: int, kind: str, mode_name: str) -> None:
             piece = session.get(InspirationPiece, piece_id)
             if piece is None:
                 return
+            results.note_before(job, piece)
             while True:
                 jobs.set_stage(job, "searching shops")
                 try:
@@ -302,6 +305,9 @@ def search_piece(job_id: int, piece_id: int, kind: str, mode_name: str) -> None:
                 except AIError as exc:
                     job.error = str(exc)[:300]
                 break
+            if not (job.error or job.cancelled):
+                session.expire_all()
+                results.note_after(job, piece)
 
     jobs.run_as(job, run)
 
@@ -320,7 +326,8 @@ def start_queue(pieces: list[InspirationPiece], kind: str, mode_name: str) -> th
 
     def run() -> None:
         for job_id, piece_id in queued:
-            search_piece(job_id, piece_id, kind, mode_name)
+            with _queue_turn:
+                search_piece(job_id, piece_id, kind, mode_name)
 
     thread = threading.Thread(target=run, name="search-queue", daemon=True)
     thread.start()

@@ -33,9 +33,11 @@
 <span class="oimg"><span class="oimg-none"><b>{{ (p.shop or '?')[:1]|upper }}</b>Open to see it ↗</span>{% if p.photo or p.image_url %}<img src="{{ '/media/' ~ p.photo if p.photo else p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}</span>
 {% endmacro %}
 
-{# The piece as cut out of the look; tapping it opens the whole photo. #}
-{% macro piece_image(piece) %}
-<a class="pimg" href="/media/{{ piece.inspiration.photo }}" data-zoom title="See the whole look">{% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }} in your look" loading="lazy">{% else %}<img class="crop" src="/media/{{ piece.inspiration.photo|thumb }}" alt="Your look" loading="lazy">{% endif %}</a>
+{# The piece as cut out of the look; tapping it opens the whole photo, the piece outlined.
+   ``wide``: a small piece is shown with its surroundings instead, outlined. #}
+{% macro piece_image(piece, wide=false) %}
+{% set box = outline(piece) %}{% set near = close_up(piece) if wide else none %}
+<a class="pimg" href="/media/{{ piece.inspiration.photo }}" data-zoom{% if box %} data-box="{{ box }}"{% endif %} title="See the whole look">{% if near %}<svg class="crop near" viewBox="{{ near.view }}" role="img" aria-label="{{ piece.name }} in your look"><image href="/media/{{ piece.inspiration.photo }}" width="{{ near.width }}" height="{{ near.height }}"/>{% for ring in ('ring-out', 'ring') %}<rect class="{{ ring }}" x="{{ near.x }}" y="{{ near.y }}" width="{{ near.w }}" height="{{ near.h }}" rx="{{ ([near.w, near.h]|min * 0.08)|round|int }}"/>{% endfor %}</svg>{% elif piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }} in your look" loading="lazy">{% else %}<img class="crop" src="/media/{{ piece.inspiration.photo|thumb }}" alt="Your look" loading="lazy">{% endif %}</a>
 {% endmacro %}
 
 {# A shown discount that is not below the 30-day lowest gets no "−x%": the 30-day
@@ -49,7 +51,7 @@
 
 {% macro delivery(p) %}{% if p.shipping_cost is none %}+ delivery?{% elif p.shipping_cost == 0 %}free delivery{% else %}+ {{ money(p.shipping_cost, p.currency) }} delivery{% endif %}{% endmacro %}
 
-{% macro check_flag(p) %}{% if p.verified %}<span class="ok" title="Price read from the shop page">✓ price checked</span>{% elif p.blocked %}<span class="unsure" title="{{ p.shop }} blocks automatic checks: open the shop to confirm the price">shop blocks checks</span>{% else %}<span class="unsure" title="{{ p.last_error or 'Not checked on the shop page yet' }}">price not confirmed</span>{% endif %}{% endmacro %}
+{% macro check_flag(p) %}{% if p.may_be_gone %}<span class="unsure" title="Second-hand offers sell fast: open it to see whether it is still there">{{ 'checked ' ~ p.last_checked|days_ago if p.last_checked else 'never checked' }}, may be gone</span>{% elif p.verified %}<span class="ok" title="Price read from the shop page">✓ price checked</span>{% elif p.blocked %}<span class="unsure" title="{{ p.shop }} blocks automatic checks: open the shop to confirm the price">shop blocks checks</span>{% else %}<span class="unsure" title="{{ p.last_error or 'Not checked on the shop page yet' }}">price not confirmed</span>{% endif %}{% endmacro %}
 
 {% macro product_card(p) %}
 <a class="card" href="/shopping/products/{{ p.id }}">
@@ -121,7 +123,7 @@
 {% else %}<form method="post" action="{{ action }}"><button>{{ label }}</button></form>{% endif %}
 {% endmacro %}
 
-{% macro offer_card(p, cheapest=false, cheapest_label='Cheapest', spotlight=false) %}
+{% macro offer_card(p, cheapest=false, cheapest_label='Cheapest', spotlight=false, fresh=false) %}
 <div class="offer-wrap" data-product="{{ p.id }}" data-size="{{ 'yes' if p.in_my_size is true else ('no' if p.in_my_size is false else 'unknown') }}" data-verified="{{ 'yes' if p.verified else 'no' }}" data-match="{{ p.match.value }}" data-deal="{{ 'yes' if p.promo == 'real' else 'no' }}">
 <form class="reject" method="post" action="/shopping/products/{{ p.id }}/reject" hx-post="/shopping/products/{{ p.id }}/reject" hx-swap="none"><button class="icon" title="Not like the photo: remove it and never suggest it again" aria-label="Not like the photo: remove the offer at {{ p.shop }}{% if p.price is not none %}, {{ money(p.local_price, settings().currency) }}{% endif %}">✕</button></form>
 <a class="offer{{ ' spotlight' if spotlight }}" href="/shopping/products/{{ p.id }}" title="{{ p.note }}">
@@ -129,6 +131,7 @@
     {{ product_photo(p) }}
     <div class="offer-size">{{ size_badge(p) }}</div>
     <div class="offer-tags">
+      {% if fresh %}<span class="badge new" title="Found by the last search">new</span>{% endif %}
       {% if cheapest %}<span class="badge cheapest">{{ cheapest_label }}</span>{% endif %}
       {% if p.match == Match.BUDGET %}<span class="badge budget">cheaper lookalike</span>{% elif p.match == Match.SECOND_HAND %}<span class="badge second-hand">second-hand</span>{% endif %}
     </div>
@@ -150,18 +153,18 @@
 {% endmacro %}
 
 {# A search button with a choice of how hard to search. #}
-{% macro search_menu(action, label, primary=true, kind='search') %}
+{% macro search_menu(action, label, primary=true, kind='search', quick=1, deep=1) %}
 {% if not ai_enabled() %}
 <button class="{{ '' if primary else 'secondary' }} small" disabled title="AI is not set up: set WARDROBE_AI_PROVIDER (claude-code or anthropic) and restart the app">{{ label }}</button>
 {% else %}
-{% set quick_cost = usage_estimate(kind ~ ' (quick)') %}{% set deep_cost = usage_estimate(kind ~ ' (thorough)') %}
+{% set quick_cost = usage_estimate(kind ~ ' (quick)') %}{% set deep_cost = usage_estimate(kind ~ ' (thorough)') %}{% set many = ' for %d pieces' %}
 <div class="split{{ ' primary' if primary else '' }}">
   <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="{{ '' if primary else 'secondary' }} small" title="Comparison sites, marketplaces and your favourite shops, on a cheaper model">{{ label }}</button></form>
   <details class="split-more">
     <summary class="button {{ '' if primary else 'secondary' }} small" aria-label="More search options">▾</summary>
     <div class="menu">
-      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="menu-item"><strong>Quick search</strong><span>Comparison sites, marketplaces and your favourite shops. Cheap.{% if quick_cost %} Usually ≈ {{ quick_cost }}% of the 5-hour limit.{% endif %}</span></button></form>
-      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="thorough"><button class="menu-item"><strong>Thorough search</strong><span>Every shop, every name for it, both languages, the exact model. {% if deep_cost %}Usually ≈ {{ deep_cost }}% of the 5-hour limit.{% else %}Several times the usage.{% endif %}</span></button></form>
+      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="quick"><button class="menu-item"><strong>Quick search</strong><span>Comparison sites, marketplaces and your favourite shops. Cheap.{% if quick_cost %} Usually ≈ {{ (quick_cost * quick)|round|int }}% of the 5-hour limit{{ many|format(quick) if quick > 1 }}.{% endif %}</span></button></form>
+      <form method="post" action="{{ action }}"><input type="hidden" name="mode" value="thorough"><button class="menu-item"><strong>Thorough search</strong><span>Every shop, every name for it, both languages, the exact model. {% if deep_cost %}Usually ≈ {{ (deep_cost * deep)|round|int }}% of the 5-hour limit{{ many|format(deep) if deep > 1 }}.{% else %}Several times the usage.{% endif %}</span></button></form>
     </div>
   </details>
 </div>
@@ -172,7 +175,7 @@
 {% macro job_bar(job) %}
 <div class="jobbar{{ ' paused' if job.paused }}" hx-get="/searches/{{ job.id }}/bar" hx-trigger="every 4s" hx-swap="outerHTML">
   <span class="spinner"></span>
-  <span><strong>{{ job.kind|capitalize }}</strong> · {{ 'cancelling…' if job.cancelled else job.stage }} · {{ job.seconds|duration }}{% if job.external %} · <span class="muted" title="Started outside the web app (CLI or a script)">another process</span>{% endif %}</span>
+  <span><strong>{{ job.kind|capitalize }}</strong> · {{ 'cancelling…' if job.cancelled else job.stage }}{% if job.stage != 'queued' %} · {{ job.seconds|duration }}{% endif %}{% if job.external %} · <span class="muted" title="Started outside the web app (CLI or a script)">another process</span>{% endif %}</span>
   <span class="spacer"></span>
   {% if not job.cancelled %}<form method="post" action="/searches/{{ job.id }}/cancel" hx-post="/searches/{{ job.id }}/cancel" hx-target="closest .jobbar" hx-swap="outerHTML"><button class="ghost small">Cancel</button></form>{% endif %}
 </div>
@@ -295,7 +298,7 @@
 {# How many of the shops that should be searched were. #}
 {% macro coverage(piece) %}
 {% if piece.base.sources_checked or piece.base.products %}{% set required = required_for(piece.base) %}{% set missed = missed_sources(piece.base, required) %}
-<p class="coverage">Searched {{ required|length - missed|length }} of {{ required|length }} shops{% if piece.base.searched_with %} · {{ piece.base.searched_with }}{% endif %}{% if missed %} · not covered: {{ missed|join(', ') }}{% endif %}</p>
+<p class="coverage">Searched {{ required|length - missed|length }} of {{ required|length }} shops · {{ piece.base.searched_with or 'searched earlier' }}{% if missed %} · not covered: {{ missed|join(', ') }}{% endif %}</p>
 {% endif %}
 {% endmacro %}
 

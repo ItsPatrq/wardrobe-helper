@@ -263,15 +263,51 @@
 
   // ---- Photos open large; on a phone, a buy list row unfolds ----
   var zoom = document.getElementById("zoom");
+  // ---- The piece meant, outlined in a photo ----
+  // ``box``: "left,top,right,bottom" as fractions of the photo; ``dim`` darkens the rest.
+  window.drawOutline = function (svg, box, dim) {
+    var view = svg.viewBox.baseVal, side = box.split(",").map(Number);
+    var x = side[0] * view.width, y = side[1] * view.height;
+    var w = side[2] * view.width - x, h = side[3] * view.height - y, r = Math.min(w, h) * 0.08;
+    function add(name, values) {
+      var shape = document.createElementNS("http://www.w3.org/2000/svg", name);
+      Object.keys(values).forEach(function (key) { shape.setAttribute(key, values[key]); });
+      svg.appendChild(shape);
+    }
+    svg.replaceChildren();
+    if (dim) add("path", { class: "ring-dim", "fill-rule": "evenodd", d: "M0 0H" + view.width + "V" + view.height + "H0ZM" + x + " " + y + "h" + w + "v" + h + "h" + -w + "Z" });
+    ["ring-out", "ring"].forEach(function (name) { add("rect", { class: name, x: x, y: y, width: w, height: h, rx: r }); });
+  };
+
+  function showLarge(url, box) {
+    var holder = zoom.querySelector(".zoom-photo"), img = holder.querySelector("img");
+    var old = holder.querySelector("svg");
+    if (old) old.remove();
+    img.onload = function () {
+      if (!box) return;
+      var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 " + img.naturalWidth + " " + img.naturalHeight);
+      svg.setAttribute("aria-hidden", "true");
+      window.drawOutline(svg, box, true);
+      holder.appendChild(svg);
+    };
+    img.src = "";
+    img.src = url;
+    zoom.showModal();
+  }
+
   document.addEventListener("click", function (event) {
     var link = event.target.closest("[data-zoom]");
     if (link && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
-      zoom.querySelector("img").src = link.href;
-      zoom.showModal();
+      showLarge(link.href, link.dataset.box);
       return;
     }
-    if (zoom.open && event.target.closest("#zoom")) zoom.close();
+    if (zoom.open && event.target.closest("#zoom")) {
+      var ring = zoom.querySelector("svg"); // the first tap on the photo takes the outline off
+      if (ring && event.target.closest(".zoom-photo")) ring.remove();
+      else zoom.close();
+    }
     var more = event.target.closest(".buy-toggle");
     if (more) {
       var open = more.closest(".buy-row").classList.toggle("open");

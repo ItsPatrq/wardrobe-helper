@@ -3,7 +3,7 @@
 {% block body_attrs %} class="decide-page"{% endblock %}
 {% block topbar %}{% endblock %}
 {% block content %}
-{% set filtered = category or size or max_price or deal %}
+{% set filtered = category or size or max_price or deal or found %}
 {% set back = '/inspirations/%d'|format(look.id) if look else '/buy' %}
 <div class="dk" id="decide" data-queue="{{ queue|map(attribute='piece.id')|list|tojson|forceescape }}" data-currency="{{ settings().currency }}">
   <div class="dk-top">
@@ -50,6 +50,7 @@
     </div>
     <label class="check"><input type="checkbox" name="size" value="1" {{ 'checked' if size }}> My size confirmed</label>
     <label class="check"><input type="checkbox" name="deal" value="1" {{ 'checked' if deal }}> Real deals only</label>
+    {% if found_count or found %}<label class="check"><input type="checkbox" name="found" value="1" {{ 'checked' if found }}> With news from the last searches ({{ found_count }})</label>{% endif %}
     <label class="inline">Up to <input name="max" inputmode="numeric" pattern="[0-9]*" value="{{ max_price }}" placeholder="any price" size="8"> {{ settings().currency }}</label>
     <div class="row"><button>Show these</button>{% if filtered %}<a class="button secondary" href="/buy/decide{{ '?look=%d'|format(look.id) if look }}">Clear</a>{% endif %}<button type="button" class="ghost" data-close>Cancel</button></div>
   </form>
@@ -57,7 +58,7 @@
   <form method="post" action="/buy/decisions" id="dk-bulk" class="dk-bulk">
     {% for r in queue %}<input type="hidden" name="piece_id" value="{{ r.piece.id }}">{% endfor %}
     <input type="hidden" name="to" value="skip">
-    <button class="secondary danger">Skip all <span data-n>{{ queue|length }}</span>: {{ category }}{{ ' with this filter' if size or max_price or deal }}</button>
+    <button class="secondary danger">Skip all <span data-n>{{ queue|length }}</span>: {{ category }}{{ ' with this filter' if size or max_price or deal or found }}</button>
   </form>
   {% endif %}
 </dialog>

@@ -267,6 +267,7 @@ class BodyProfile(SQLModel, table=True):
     size_hat: str = ""  # e.g. "57 cm" or "7 1/8"
     fit_notes: str = ""
     favourite_shops: str = ""  # comma separated, searched first for alternatives
+    muted_kinds: str = ""  # comma separated kinds of piece not to search (wardrobe.kinds)
 
 
 class LookStatus(StrEnum):
@@ -315,8 +316,25 @@ class Inspiration(SQLModel, table=True):
 
     @property
     def unsearched(self) -> int:
-        """Pieces nobody has searched shops for yet."""
-        return sum(not piece.searched for piece in self.pieces)
+        """Pieces nobody has searched shops for yet, without those the owner skipped."""
+        return sum(
+            not piece.searched and piece.base.decision != Decision.SKIP for piece in self.pieces
+        )
+
+    @property
+    def distinct(self) -> list["InspirationPiece"]:
+        """The pieces, those sharing their offers once."""
+        return list({piece.base.id: piece for piece in self.pieces}.values())
+
+    @property
+    def to_deepen(self) -> list["InspirationPiece"]:
+        """Pieces a thorough search could still help: not done yet, and not skipped or bought."""
+        return [
+            piece
+            for piece in self.distinct
+            if piece.base.searched_with != THOROUGH
+            and piece.base.decision in (Decision.NONE, Decision.WANT)
+        ]
 
     @property
     def is_working(self) -> bool:
@@ -326,6 +344,9 @@ class Inspiration(SQLModel, table=True):
     def needs_shopping(self) -> bool:
         """Not broken down yet, or with pieces no shop was searched for."""
         return not self.is_working and (not self.pieces or self.unsearched > 0)
+
+
+THOROUGH = "thorough"  # the name of the deeper search mode (see wardrobe.shopping)
 
 
 class PieceBase(FormModel):
@@ -371,6 +392,11 @@ class InspirationPiece(PieceBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
     inspiration_id: int = Field(foreign_key="inspiration.id", index=True, ondelete="CASCADE")
     crop: str | None = None  # media path of the piece cut out of the photo
+    # Where the piece is in the photo, as fractions of its width and height (None: unknown).
+    box_left: float | None = None
+    box_top: float | None = None
+    box_right: float | None = None
+    box_bottom: float | None = None
     sources_checked: str = ""  # comma separated shops the last product search covered
     searched_with: str = ""  # mode of the last product search: "quick" or "thorough"
     rejected_urls: str = ""  # offers the owner turned down (one per line); never offered again
@@ -432,6 +458,11 @@ class InspirationPiece(PieceBase, table=True):
         """Shops were searched for this piece (an empty search still counts)."""
         base = self.base
         return bool(base.products or base.sources_checked)
+
+    def note_depth(self, mode_name: str) -> None:
+        """Remember how deep it was searched; a quick search does not undo a thorough one."""
+        if self.searched_with != THOROUGH:
+            self.searched_with = mode_name
 
     @property
     def rejected(self) -> list[str]:
@@ -832,3 +863,11 @@ class JobRecord(SQLModel, table=True):
     error: str = ""
     cancel_requested: bool = False
     used_five_hour: float | None = None  # % of the 5-hour limit the job used
+    # What a search of one piece changed (see wardrobe.results); empty for other jobs.
+    best_before: int | None = None  # product ids of the best buy
+    best_after: int | None = None
+    price_before: float | None = None  # in the configured currency, with delivery
+    price_after: float | None = None
+    shop_after: str = ""
+    kept_pick: bool = False  # the owner's own pick stays; "after" is a cheaper offer
+    new_offers: int | None = None  # kept after the photo check; None: not noted
