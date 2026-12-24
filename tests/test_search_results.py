@@ -208,10 +208,14 @@ def test_similar_pieces_are_decided_together_and_undone(client, session):
     assert "Belts: 1 wanted, 3 skipped" in answer.text and "Similar pieces are done" in answer.text
     session.expire_all()
     assert [p.decision for p in pieces] == [Decision.WANT] + [Decision.SKIP] * 3
-    client.post("/buy/kinds/undo", data={"kind": "belt", "ids": ",".join(map(str, ids))})
+    undo = {"kind": "belt", "ids": ",".join(map(str, ids)), "want": str(ids[0]), "later": "watch"}
+    back = client.post("/buy/kinds/undo", data=undo).text
+    assert back.count(" checked") == 1 and 'name="later" value="watch"' in back
     session.expire_all()
     assert {p.decision for p in pieces} == {Decision.NONE}
-    assert "Go through the 1 for later" in client.get("/buy/kinds?later=belt").text
+    done = client.get("/buy/kinds?later=belt").text
+    assert "Go through the kind left for later" in done and "Decide the 1 other one by one" in done
+    assert f'data-queue="[{single.id}]"' in client.get("/buy/decide?others=1").text
 
 
 def test_a_piece_decided_meanwhile_keeps_its_decision(client, session):
@@ -265,6 +269,15 @@ def test_saving_sizes_keeps_the_skipped_kinds(client, session):
         ("Black smartwatch", "watch", "3 watches"),
         ("Round sunglasses, gold", "sunglasse", "3 sunglasses"),
         ("White trainers", "sneaker", "3 sneakers"),
+        ("Silver ear cuff", "earring", "3 earrings"),
+        ("Black acetate rectangular optical glasses", "glasse", "3 glasses"),
+        ("Dark leather Chelsea / ankle boots", "boot", "3 boots"),
+        ("On Cloudmonster chunky running shoes", "sneaker", "3 sneakers"),
+        ("Black crossbody sling / belt bag", "bag", "3 bags"),
+        ("Beaded and leather cord bracelet stack", "bracelet", "3 bracelets"),
+        ("Slim-fit pale grey / off-white cotton T-shirt", "t-shirt", "3 T-shirts"),
+        ("White ribbed tank top", "tank top", "3 tank tops"),
+        ("Straw hat (wide brim)", "hat", "3 hats"),
     ],
 )
 def test_kinds_have_everyday_names(name, kind, text):

@@ -246,10 +246,11 @@ def decide_mode(
     look_id: Annotated[int | None, Query(alias="look")] = None,
     deal: bool = False,
     found: bool = False,
+    others: bool = False,
 ):
     rows = buy_rows(session)
     fresh = news(session, rows)
-    only = set(fresh) if found else None
+    only = set(fresh) if found else without_kind(rows) if others else None
     digits = max_price.strip()
     limit = float(digits) if digits.isdigit() else None
     queue = to_decide(rows, category, size, limit, look_id, deal, only)
@@ -265,6 +266,7 @@ def decide_mode(
             "own": own_one(session, queue[0] if queue else None),
             "news": fresh.get(queue[0].piece.id) if queue else "",
             "found": found,
+            "others": others,
             "found_count": len(to_decide(rows, only=set(fresh))),
             "every": len(every),
             "category_counts": [(c, counts[c]) for c in Category if counts[c] or c == category],
@@ -293,26 +295,36 @@ def decide_card(request: Request, session: SessionDep, piece_id: int):
 # ---- Similar pieces: all belts of all looks on one screen ----
 
 
+def numbers(text: str) -> list[int]:
+    return [int(n) for n in text.split(",") if n.isdigit()]
+
+
+def without_kind(rows) -> set[int]:
+    """The pieces /buy/kinds does not show: there are too few of their kind."""
+    alike = {row.piece.id for _, members in kinds.by_kind(rows) for row in members}
+    return {row.piece.id for row in rows} - alike
+
+
 @router.get("/kinds")
 def compare_kinds(
     request: Request,
     session: SessionDep,
     kind: str = "",
     later: str = "",
-    want: int | None = None,
+    want: str = "",
     ids: str = "",
     was: str = "",
+    picked: str = "",
     muted: bool = False,
 ):
     """The largest kind first; ``later`` names the ones put off. ``ids``, ``want`` and
-    ``was``: the decisions just saved, to say so and to undo them."""
+    ``was``: the decisions just saved, to say so and to undo them; ``picked``: the pieces to
+    tick, those wanted before an undo."""
     rows = buy_rows(session)
     groups = kinds.by_kind(rows)
     put_off = [name for name in later.split(",") if name]
     ahead = [group for group in groups if group[0] not in put_off]
     ahead.sort(key=lambda group: group[0] != kind)
-    saved = [n for n in ids.split(",") if n.isdigit()]
-    alike = {row.piece.id for _, members in groups for row in members}
     return templates.TemplateResponse(
         request,
         "buy/kinds.html",
@@ -321,9 +333,10 @@ def compare_kinds(
             "left": len(ahead) - 1,
             "later": put_off,
             "put_off": [name for name, _ in groups if name in put_off],
-            "others": sum(row.piece.id not in alike for row in to_decide(rows)),
-            "saved": saved,
-            "want": want,
+            "others": len(to_decide(rows, only=without_kind(rows))),
+            "saved": numbers(ids),
+            "want": numbers(want),
+            "picked": numbers(picked),
             "was": was,
             "muted": muted,
         },
@@ -342,20 +355,22 @@ def decide_kind(
     """Want the chosen pieces and skip the others that were on the page. A piece decided
     elsewhere in the meantime keeps its decision."""
     query = select(InspirationPiece).where(col(InspirationPiece.id).in_(shown))
-    changed, wanted = [], 0
+    changed, wanted = [], []
     for piece in session.exec(query).all():
         if piece.decision != Decision.NONE:
             continue
         chosen = piece.id in piece_ids and not mute
         decide(piece, Decision.WANT if chosen else Decision.SKIP)
-        wanted += chosen
+        if chosen:
+            wanted.append(piece.id)
         changed.append(piece.id)
         session.add(piece)
     session.commit()
     if mute:
         kinds.mute(session, kind)
-    query = {"later": later, "want": wanted, "was": kind, "ids": ",".join(map(str, changed))}
-    return redirect("/buy/kinds?" + urlencode(query | ({"muted": 1} if mute else {})))
+    saved = {"later": later, "was": kind}
+    saved |= {"want": ",".join(map(str, wanted)), "ids": ",".join(map(str, changed))}
+    return redirect("/buy/kinds?" + urlencode(saved | ({"muted": 1} if mute else {})))
 
 
 @router.post("/kinds/undo")
@@ -364,16 +379,18 @@ def undo_kind(
     kind: Annotated[str, Form()],
     ids: Annotated[str, Form()] = "",
     muted: Annotated[str, Form()] = "",
+    want: Annotated[str, Form()] = "",
+    later: Annotated[str, Form()] = "",
 ):
-    numbers = [int(n) for n in ids.split(",") if n.isdigit()]
-    query = select(InspirationPiece).where(col(InspirationPiece.id).in_(numbers))
+    """Back to undecided, on the same page with the same pieces picked."""
+    query = select(InspirationPiece).where(col(InspirationPiece.id).in_(numbers(ids)))
     for piece in session.exec(query).all():
         decide(piece, Decision.NONE)
         session.add(piece)
     session.commit()
     if muted:
         kinds.unmute(session, kind)
-    return redirect("/buy/kinds?" + urlencode({"kind": kind}))
+    return redirect("/buy/kinds?" + urlencode({"kind": kind, "picked": want, "later": later}))
 
 
 @router.get("/unfound")

@@ -858,7 +858,9 @@ button:disabled:not([data-label]) { opacity: .45; cursor: default; }
 .kind-tile:has(input:checked) .kind-want { background: #14783c; border-color: #14783c; color: #fff; }
 .kind-tile:has(input:checked) .kind-want::before { content: "✓ Want"; }
 .kind-tile:has(input:focus-visible) { outline: 3px solid var(--link); outline-offset: 2px; }
-.kind-tile > a { display: inline-flex; align-items: center; justify-self: start; min-height: 40px; }
+.kind-links { display: flex; justify-content: space-between; gap: .5rem; }
+.kind-links a { display: inline-flex; align-items: center; min-height: 40px; }
+.kind-tile .oimg-none { font-size: 0; }
 .split-more.up .menu { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; }
 .muted-kinds { max-width: 760px; margin: 1.5rem 0 6rem; }
 .muted-kinds ul { list-style: none; padding: 0; margin: 0; }

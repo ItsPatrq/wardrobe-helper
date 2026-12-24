@@ -36,7 +36,7 @@
 <section class="card muted-kinds" id="kinds" aria-labelledby="kinds-title">
   <h2 id="kinds-title">Kinds I skip</h2>
   <p class="small muted">New looks still list them, but shops are not searched for them.</p>
-  <ul>{% for kind in muted_kinds %}<li><span>{{ plural(kind)|capitalize }}</span><form method="post" action="/profile/kinds/allow"><input type="hidden" name="kind" value="{{ kind }}"><button class="secondary small" aria-label="Allow {{ plural(kind) }} again">Allow again</button></form></li>{% endfor %}</ul>
+  <ul>{% for kind in muted_kinds %}<li><span>{{ plural(kind)|capitalize_first }}</span><form method="post" action="/profile/kinds/allow"><input type="hidden" name="kind" value="{{ kind }}"><button class="secondary small" aria-label="Allow {{ plural(kind) }} again">Allow again</button></form></li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% endblock %}

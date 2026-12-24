@@ -1,5 +1,7 @@
 """Kinds of piece: comparing the 14 belts of 14 looks at once, and kinds the owner skips."""
 
+import re
+
 from sqlmodel import Session, col, select
 
 from wardrobe.buying import BuyRow, to_decide
@@ -8,17 +10,41 @@ from wardrobe.models import Decision, InspirationPiece, PieceBase
 from wardrobe.profile import get_profile
 
 FEWEST = 3  # pieces of a kind that make comparing them worthwhile
+# Everyday names: the last of these words in a name says what the piece is.
+NOUNS = {
+    "jean", "trouser", "pant", "chino", "short", "boardshort", "jogger", "sweatpant", "tight",
+    "belt", "watch", "watche", "wristwatch", "smartwatch", "bracelet", "bangle", "cuff",
+    "necklace", "ring", "earring", "sock", "sunglasse", "glasse", "scarf", "boot", "sneaker",
+    "trainer", "loafer", "shoe", "clog", "bag", "backpack", "duffle", "cap", "beanie", "hat",
+    "t-shirt", "tshirt", "tee", "shirt", "overshirt", "henley", "hoodie", "sweater", "jumper",
+    "cardigan", "sweatshirt", "jacket", "coat",
+}  # fmt: skip
+# Two words that together are something else than the second one alone.
+PAIRS = {
+    "ear cuff": "earring", "optical glasses": "glasse", "running shoes": "sneaker",
+    "tank top": "tank top",
+}  # fmt: skip
 SAME = {
     "wristwatch": "watch", "smartwatch": "watch", "watche": "watch",
     "trainer": "sneaker", "tee": "t-shirt", "tshirt": "t-shirt", "pant": "trouser",
-    "chino": "trouser", "jumper": "sweater", "glasse": "sunglasse", "boardshort": "short",
+    "chino": "trouser", "jumper": "sweater", "boardshort": "short", "duffle": "bag",
     "cuff": "bracelet", "bangle": "bracelet", "tank": "tank top",
 }  # fmt: skip
-PLURALS = {"watch": "watches", "scarf": "scarves"}
+PLURALS = {"watch": "watches", "scarf": "scarves", "t-shirt": "T-shirts"}
+PAIRS_OF = ("jean", "short", "trouser", "sunglasse", "glasse", "tight")  # always plural
 
 
 def kind_of(piece: PieceBase) -> str:
-    """Like "belt"; "" for a name that says nothing."""
+    """Like "belt"; "" for a name that says nothing. Of "Chelsea / ankle boots" the part that
+    names a known thing counts; without one, the last word of the first part."""
+    name = re.split(r"[,(]| with | in | worn | over ", piece.name.lower())[0]
+    for words, kind in PAIRS.items():
+        if words in name:
+            return kind
+    for part in name.split("/"):
+        for word in reversed(part.split()):
+            if (word := word.strip(".").removesuffix("s")) in NOUNS:
+                return SAME.get(word, word)
     word = next(iter(sorted(kind_words(piece))), "")
     return SAME.get(word, word)
 
@@ -29,8 +55,8 @@ def plural(kind: str) -> str:
 
 def counted(number: int, kind: str) -> str:
     """ "14 belts", "1 belt" (jeans and other pairs stay plural)."""
-    one = kind if kind not in ("jean", "short", "trouser", "sunglasse", "tight") else plural(kind)
-    return f"{number} {one if number == 1 else plural(kind)}"
+    one = number == 1 and kind not in PAIRS_OF
+    return f"{number} {plural(kind).removesuffix('s') if one else plural(kind)}"
 
 
 def by_kind(rows: list[BuyRow]) -> list[tuple[str, list[BuyRow]]]:
