@@ -24,6 +24,13 @@
   </div>
 </div>
 
+<template id="dk-failed">
+  <div class="dk-end">
+    <h1>This piece did not load</h1>
+    <p class="muted">Your decisions so far are safe. Check that the app is running.</p>
+    <button type="button" data-act="retry">Try again</button>
+  </div>
+</template>
 <template id="dk-done">
   <div class="dk-end">
     <h1 tabindex="-1">Done</h1>
@@ -48,7 +55,7 @@
   <form method="post" action="/buy/decisions" id="dk-bulk" class="dk-bulk">
     {% for r in queue %}<input type="hidden" name="piece_id" value="{{ r.piece.id }}">{% endfor %}
     <input type="hidden" name="to" value="skip">
-    <button class="secondary danger" data-n="{{ queue|length }}">Skip all {{ queue|length }}: {{ category }}{{ ' with this filter' if size or max_price }}</button>
+    <button class="secondary danger">Skip all <span data-n>{{ queue|length }}</span>: {{ category }}{{ ' with this filter' if size or max_price }}</button>
   </form>
   {% endif %}
 </dialog>

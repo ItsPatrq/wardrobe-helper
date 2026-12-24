@@ -1,34 +1,42 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo %}
+{% from "_macros.html" import photo, worn_button %}
 {% block title %}{{ item.name }}{% endblock %}
 {% block content %}
+{% set warning = 'Delete “%s”? This cannot be undone.' % item.name ~ (' It is in %d outfit%s, which will lose it.' % (outfits, '' if outfits == 1 else 's') if outfits else '') %}
 <div class="detail">
-  <div>{{ photo(item.photo, item.name) }}</div>
+  <div class="look-hero">{% if item.photo %}<a href="/media/{{ item.photo }}" data-zoom title="See the photo large">{{ photo(item.photo, item.name) }}</a>{% else %}<a class="button secondary no-item-photo" href="/wardrobe/{{ item.id }}/edit">Add a photo</a>{% endif %}</div>
   <div>
     <h1>{{ item.name }}</h1>
-    <div class="row">{% for t in item.tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>
-    <table>
+    <p class="muted">{% if item.status.value != 'owned' %}<strong>{{ {'listed': 'For sale', 'sold': 'Sold', 'gone': 'Given away'}[item.status.value] }}</strong> · {% endif %}{{ 'Worn %d×' % item.times_worn if item.times_worn else 'Never worn' }}{% if item.last_worn %}, last on {{ item.last_worn|long_date }}{% endif %}{% if outfits %} · in {{ outfits }} outfit{{ '' if outfits == 1 else 's' }}{% endif %}</p>
+    <div class="row item-actions">
+      {% if item.status.value in ('owned', 'listed') %}{{ worn_button('/wardrobe/%d/worn' % item.id, item, 'Wore it today') }}{% endif %}
+      <a class="button secondary" href="/wardrobe/{{ item.id }}/edit">Edit</a>
+      {% if listing and item.status.value != 'owned' %}<a class="button secondary" href="/selling/listings/{{ listing.id }}">See the listing</a>
+      {% elif item.status.value == 'owned' %}<a class="button secondary" href="{{ '/selling/listings/%d' % listing.id if listing and listing.status.value == 'draft' else '/selling/items/%d/listing' % item.id }}">Sell</a>{% endif %}
+      <details class="split-more solo">
+        <summary class="button secondary">More ▾</summary>
+        <div class="menu">
+          <a class="menu-item" href="/outfits/new?item_id={{ item.id }}"><strong>Build an outfit with it</strong></a>
+          <form method="post" action="/wardrobe/{{ item.id }}/delete" onsubmit="return confirm({{ warning|tojson|forceescape }})"><button class="menu-item danger"><strong>Delete</strong></button></form>
+        </div>
+      </details>
+    </div>
+    <table class="facts-table">
       {% for label, value in [
         ('Category', item.category.value ~ (' / ' ~ item.subcategory if item.subcategory else '')),
         ('Colour', item.color), ('Brand', item.brand), ('Size', item.size),
         ('Material', item.material), ('Pattern', item.pattern),
         ('Formality', item.formality.value), ('Season', item.season.value),
-        ('Condition', item.condition.value), ('Status', item.status.value),
-        ('Bought', (item.purchase_price|money(settings().currency) if item.purchase_price is not none else '') ~ ((' on ' ~ item.purchase_date) if item.purchase_date else '')),
-        ('Est. value', item.estimated_value|money(settings().currency) if item.estimated_value is not none else ''),
-        ('Worn', item.times_worn ~ ' times' ~ ((', last ' ~ item.last_worn) if item.last_worn else '')),
+        ('Condition', item.condition.value),
+        ('Bought', (item.purchase_price|money(settings().currency) if item.purchase_price is not none else '') ~ ((' on ' ~ item.purchase_date|long_date) if item.purchase_date else '')),
+        ('Worth now', item.estimated_value|money(settings().currency) if item.estimated_value is not none else ''),
       ] if value %}
       <tr><th>{{ label }}</th><td>{{ value }}</td></tr>
       {% endfor %}
     </table>
+    {% if item.tag_list %}<div class="row">{% for t in item.tag_list %}<span class="tag">{{ t }}</span>{% endfor %}</div>{% endif %}
     {% if item.notes %}<p>{{ item.notes }}</p>{% endif %}
     {% if item.piece %}<p class="muted small">From the look <a href="/inspirations/{{ item.piece.inspiration_id }}">{{ item.piece.inspiration.title or 'Untitled look' }}</a>{% if item.product %} · bought at <a href="/shopping/products/{{ item.product.id }}">{{ item.product.shop }}</a>{% endif %}</p>{% endif %}
-    <div class="row">
-      <a class="button" href="/wardrobe/{{ item.id }}/edit">Edit</a>
-      <a class="button secondary" href="/selling/items/{{ item.id }}/listing">Sell</a>
-      <form method="post" action="/wardrobe/{{ item.id }}/worn"><button class="secondary">Wore it today</button></form>
-      <form method="post" action="/wardrobe/{{ item.id }}/delete" onsubmit="return confirm('Delete {{ item.name|e }}?')"><button class="secondary">Delete</button></form>
-    </div>
   </div>
 </div>
 {% endblock %}

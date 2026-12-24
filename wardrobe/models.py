@@ -79,6 +79,44 @@ class FormModel(SQLModel):
         return data
 
 
+# The order clothes are listed in: what an outfit is built from first.
+WEAR_ORDER = (
+    Category.TOP,
+    Category.OUTERWEAR,
+    Category.BOTTOM,
+    Category.SHOES,
+    Category.HEADWEAR,
+    Category.BAG,
+    Category.ACCESSORY,
+    Category.OTHER,
+)
+
+
+class Worn(SQLModel):
+    """How often something was worn: counted once a day, and the last count can be undone."""
+
+    times_worn: int = 0
+    last_worn: date | None = None
+    worn_before: date | None = None  # ``last_worn`` before the latest count, for the undo
+
+    @property
+    def worn_today(self) -> bool:
+        return self.last_worn == date.today()
+
+    def count_wear(self, day: date | None = None) -> None:
+        day = day or date.today()
+        if self.last_worn == day:
+            return
+        self.times_worn += 1
+        if self.last_worn is None or day > self.last_worn:
+            self.worn_before, self.last_worn = self.last_worn, day
+
+    def uncount_today(self) -> None:
+        if self.worn_today:
+            self.times_worn -= 1
+            self.last_worn, self.worn_before = self.worn_before, None
+
+
 class ItemBase(FormModel):
     name: str
     category: Category = Category.OTHER
@@ -98,13 +136,11 @@ class ItemBase(FormModel):
     purchase_date: date | None = None
 
 
-class Item(ItemBase, table=True):
+class Item(ItemBase, Worn, table=True):
     """A piece of clothing, pair of shoes or accessory the owner has."""
 
     id: int | None = Field(default=None, primary_key=True)
     photo: str | None = None  # path relative to the media directory
-    times_worn: int = 0
-    last_worn: date | None = None
     estimated_value: float | None = None  # current resale value estimate
     valuation_note: str = ""
     valued_at: datetime | None = None
@@ -122,9 +158,17 @@ class Item(ItemBase, table=True):
     def tag_list(self) -> list[str]:
         return split_csv(self.tags)
 
-    def wear(self) -> None:
-        self.times_worn += 1
-        self.last_worn = date.today()
+    @property
+    def search_text(self) -> str:
+        """Everything the wardrobe search looks at."""
+        words = (self.name, self.brand, self.color, self.tags, self.subcategory, self.category)
+        return " ".join(words).casefold()
+
+    @property
+    def idle_days(self) -> int:
+        """Days since it was last worn (or since it was added, when never worn)."""
+        since = self.last_worn or self.created_at.date()
+        return (date.today() - since).days
 
 
 class Gender(StrEnum):
@@ -564,7 +608,7 @@ class OutfitSource(StrEnum):
     INSPIRATION = "inspiration"
 
 
-class Outfit(SQLModel, table=True):
+class Outfit(Worn, table=True):
     """A combination of owned items worn together."""
 
     id: int | None = Field(default=None, primary_key=True)
@@ -576,15 +620,17 @@ class Outfit(SQLModel, table=True):
     inspiration_id: int | None = Field(
         default=None, foreign_key="inspiration.id", ondelete="SET NULL"
     )
-    times_worn: int = 0
     created_at: datetime = Field(default_factory=utcnow)
 
     items: list[Item] = Relationship(link_model=OutfitItem)
 
-    def wear(self) -> None:
-        self.times_worn += 1
-        for item in self.items:
-            item.wear()
+    def wear(self, day: date | None = None) -> None:
+        for worn in (self, *self.items):
+            worn.count_wear(day)
+
+    def unwear(self) -> None:
+        for worn in (self, *self.items):
+            worn.uncount_today()
 
 
 class LookPhotoItem(SQLModel, table=True):

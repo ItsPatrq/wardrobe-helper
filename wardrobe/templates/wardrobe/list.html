@@ -8,30 +8,31 @@
   <a class="button" href="/wardrobe/new">Add item</a>
 </div>
 <form class="searchbar" method="get" action="/wardrobe">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search name, brand, colour, tag" aria-label="Search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search: brown trousers, a brand, a tag" aria-label="Search">
   <input type="hidden" name="category" value="{{ category }}">
-  {{ select("status", statuses, status, blank="Any status") }}
-  <button type="submit" class="secondary">Search</button>
+  <select name="status" aria-label="Status" onchange="this.form.submit()">
+    {% for value, label in [('owned', 'Owned'), ('listed', 'For sale'), ('sold', 'Sold'), ('gone', 'Given away'), ('', 'All')] %}<option value="{{ value }}" {{ 'selected' if status == value }}>{{ label }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="secondary wide-only">Search</button>
 </form>
 <nav class="chips" aria-label="Categories">
-  <a class="chip{% if not category %} active{% endif %}" href="{{ filter_url('') }}">All</a>
-  {% for c in categories %}<a class="chip{% if category == c %} active{% endif %}" href="{{ filter_url(c.value) }}">{{ c.value }}</a>{% endfor %}
+  <a class="chip{% if not category %} active{% endif %}" href="{{ filter_url('') }}">All <span class="count">{{ every }}</span></a>
+  {% for c in categories if counts[c] or category == c %}<a class="chip{% if category == c %} active{% endif %}" href="{{ filter_url(c.value) }}">{{ c.value|capitalize }} <span class="count">{{ counts[c] }}</span></a>{% endfor %}
 </nav>
-<p class="muted small">{{ items|length }} item{{ '' if items|length == 1 else 's' }}</p>
-<div class="grid">
+<div class="grid tight wardrobe-grid">
   {% for item in items %}
   <a class="card" href="/wardrobe/{{ item.id }}">
     {{ photo(item.photo, item.name, small=true) }}
-    <strong>{{ item.name }}</strong>
-    <div class="row">
-      <span class="tag">{{ item.category.value }}</span>
-      {% if item.color %}<span class="tag">{{ item.color }}</span>{% endif %}
-      {% if item.brand %}<span class="muted small">{{ item.brand }}</span>{% endif %}
-    </div>
-    <span class="muted small">worn {{ item.times_worn }}×</span>
+    <strong class="clamp">{{ item.name }}</strong>
+    <span class="muted small">{% if item.brand %}{{ item.brand }} · {% endif %}{{ 'worn %d×' % item.times_worn if item.times_worn else 'never worn' }}</span>
   </a>
-  {% else %}
-  <p>Nothing here yet. <a href="/wardrobe/new">Add your first item.</a></p>
   {% endfor %}
 </div>
+{% if not items %}
+<div class="card empty">
+  {% if q %}<p>No match for “{{ q }}”{{ ' in this category' if category and every }}.</p><a class="button secondary" href="/wardrobe">Clear search</a>
+  {% elif category or status != 'owned' %}<p>Nothing here.</p><a class="button secondary" href="/wardrobe">Show everything you own</a>
+  {% else %}<p>Nothing here yet. Ten basics you wear most are enough to get outfit ideas.</p><a class="button" href="/wardrobe/new">Add your first item</a>{% endif %}
+</div>
+{% endif %}
 {% endblock %}

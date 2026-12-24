@@ -1,22 +1,18 @@
-"""Outfits: combine owned items, preview them, get suggestions."""
+"""Outfits: combine owned items, wear them, get suggestions."""
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Form, Query, Request, Response
+from fastapi import APIRouter, Form, Query, Request
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe.catalogue import items_by_ids, owned_items
-from wardrobe.models import Formality, Inspiration, Outfit, OutfitSource, Season
-from wardrobe.outfits import ai_suggest, assess, from_inspiration, preview_png, suggest
+from wardrobe.models import Formality, Inspiration, Item, Outfit, OutfitSource, Season
+from wardrobe.outfits import ai_suggest, assess, current_season, from_inspiration, suggest
 from wardrobe.web import ItemIds, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
-
-
-def png(data: bytes) -> Response:
-    return Response(data, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("")
@@ -49,21 +45,29 @@ def create_outfit(
     occasion: Annotated[str, Form()] = "",
     notes: Annotated[str, Form()] = "",
     source: Annotated[OutfitSource, Form()] = OutfitSource.MANUAL,
+    wear: Annotated[bool, Form()] = False,
 ):
     if not item_ids:
         return redirect("/outfits/new", "Pick at least one item")
-    outfit = Outfit(
-        name=name, occasion=occasion, notes=notes, source=source,
-        items=items_by_ids(session, item_ids),
-    )  # fmt: skip
-    session.add(outfit)
+    items = items_by_ids(session, item_ids)
+    outfit = same_outfit(session, items) if wear else None
+    if outfit is None:
+        outfit = Outfit(name=name, occasion=occasion, notes=notes, source=source, items=items)
+        session.add(outfit)
+    if wear:
+        outfit.wear()
     session.commit()
     return redirect(f"/outfits/{outfit.id}")
 
 
-@router.get("/preview.png")
-def preview_selection(session: SessionDep, item_id: Annotated[list[int], Query()] = []):  # noqa: B006
-    return png(preview_png(items_by_ids(session, item_id)))
+def same_outfit(session, items: list[Item]) -> Outfit | None:
+    """The saved outfit of exactly these items: wearing it again must not save a copy."""
+    ids = {item.id for item in items}
+    saved = session.exec(select(Outfit).options(selectinload(Outfit.items))).all()
+    return next((o for o in saved if {i.id for i in o.items} == ids), None)
+
+
+IDEAS = 6
 
 
 @router.get("/suggest")
@@ -71,18 +75,19 @@ def suggestions(
     request: Request,
     session: SessionDep,
     formality: Annotated[Formality | Literal[""], Query()] = "",
-    season: Annotated[Season | Literal[""], Query()] = "",
+    season: Annotated[Season | None, Query()] = None,
+    skip: Annotated[int, Query(ge=0)] = 0,
 ):
+    """What to wear. The season is the current one unless chosen; "all" means any."""
+    season = season or current_season()
+    wanted = None if season == Season.ALL else season
+    ideas = suggest(owned_items(session), formality or None, wanted, IDEAS, skip)
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
-        {
-            "mode": "rules",
-            "suggestions": suggest(owned_items(session), formality or None, season or None),
-            "formality": formality,
-            "season": season,
-        },
-    )
+        {"mode": "rules", "suggestions": ideas, "formality": formality, "season": season,
+         "skip": skip, "next_skip": skip + IDEAS if len(ideas) == IDEAS else 0},
+    )  # fmt: skip
 
 
 @router.post("/suggest/ai")
@@ -91,8 +96,9 @@ def ai_suggestions(request: Request, session: SessionDep, wish: Annotated[str, F
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
-        {"mode": "ai", "suggestions": suggestions or [], "wish": wish, "error": error},
-    )
+        {"mode": "ai", "suggestions": suggestions or [], "wish": wish, "error": error,
+         "formality": "", "season": current_season()},
+    )  # fmt: skip
 
 
 @router.post("/from-inspiration/{inspiration_id}")
@@ -109,11 +115,6 @@ def show_outfit(request: Request, session: SessionDep, outfit_id: int):
     )
 
 
-@router.get("/{outfit_id}/preview.png")
-def preview_outfit(session: SessionDep, outfit_id: int):
-    return png(preview_png(get_or_404(session, Outfit, outfit_id).items))
-
-
 @router.post("/{outfit_id}/rate")
 def rate_outfit(session: SessionDep, outfit_id: int, rating: Annotated[int, Form(ge=1, le=5)]):
     get_or_404(session, Outfit, outfit_id).rating = rating
@@ -122,9 +123,12 @@ def rate_outfit(session: SessionDep, outfit_id: int, rating: Annotated[int, Form
 
 
 @router.post("/{outfit_id}/worn")
-def wear_outfit(session: SessionDep, outfit_id: int):
+def wear_outfit(session: SessionDep, outfit_id: int, undo: Annotated[bool, Form()] = False):
     outfit = get_or_404(session, Outfit, outfit_id)
-    outfit.wear()
+    if undo:
+        outfit.unwear()
+    else:
+        outfit.wear()
     session.commit()
     return redirect(f"/outfits/{outfit_id}")
 

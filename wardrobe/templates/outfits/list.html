@@ -1,22 +1,20 @@
 {% extends "base.html" %}
+{% from "_macros.html" import fit %}
 {% block title %}Outfits{% endblock %}
 {% block content %}
-<div class="row" style="justify-content: space-between">
+<div class="row spread">
   <h1>Outfits</h1>
-  <div class="row">
-    <a class="button" href="/outfits/new">Build an outfit</a>
-    <a class="button secondary" href="/outfits/suggest">Suggest outfits</a>
-  </div>
+  <div class="row"><a class="button" href="/outfits/suggest">What to wear</a><a class="button secondary" href="/outfits/new">Build an outfit</a></div>
 </div>
-<div class="grid">
+<div class="grid tight">
   {% for outfit in outfits %}
   <a class="card" href="/outfits/{{ outfit.id }}">
-    <img class="thumb" src="/outfits/{{ outfit.id }}/preview.png" alt="" loading="lazy">
+    {{ fit(outfit.items) }}
     <strong>{{ outfit.name or 'Outfit #%d' % outfit.id }}</strong>
-    <div class="muted">{{ outfit.items|length }} items{% if outfit.rating %} · {{ '★' * outfit.rating }}{% endif %}</div>
+    <span class="muted small">{{ outfit.items|length }} items{% if outfit.times_worn %} · worn {{ outfit.times_worn }}×{% endif %}{% if outfit.rating %} · {{ '★' * outfit.rating }}{% endif %}</span>
   </a>
   {% else %}
-  <p class="muted">No outfits yet. Build one or ask for suggestions.</p>
+  <p class="muted">No outfits yet. See what to wear for ideas, or build one yourself.</p>
   {% endfor %}
 </div>
 {% endblock %}

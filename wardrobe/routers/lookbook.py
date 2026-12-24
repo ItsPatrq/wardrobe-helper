@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
@@ -11,21 +11,23 @@ from wardrobe import ai as ai_module
 from wardrobe.catalogue import items_by_ids, owned_items
 from wardrobe.lookbook import feedback
 from wardrobe.models import Item, LookPhoto, Outfit
-from wardrobe.storage import delete_media, save_image
+from wardrobe.storage import NotAnImage, delete_media, save_image
 from wardrobe.web import ItemIds, SessionDep, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/lookbook", tags=["lookbook"])
 
 
 @router.get("")
-def list_looks(request: Request, session: SessionDep):
+def list_looks(request: Request, session: SessionDep, error: str = ""):
     looks = session.exec(
         select(LookPhoto).options(selectinload(LookPhoto.items))
         .order_by(col(LookPhoto.taken_on).desc(), col(LookPhoto.id).desc())
     ).all()  # fmt: skip
     outfits = session.exec(select(Outfit).order_by(col(Outfit.created_at).desc())).all()
     return templates.TemplateResponse(
-        request, "lookbook/list.html", {"looks": looks, "outfits": outfits, "today": date.today()}
+        request,
+        "lookbook/list.html",
+        {"looks": looks, "outfits": outfits, "today": date.today(), "error": error},
     )
 
 
@@ -37,13 +39,16 @@ def add_look(
     outfit_id: Annotated[int | None, Form()] = None,
     notes: Annotated[str, Form()] = "",
 ):
-    path = save_image(photo, "lookbook")
+    try:
+        path = save_image(photo, "lookbook")
+    except NotAnImage as exc:
+        return redirect("/lookbook", str(exc))
     if path is None:
-        raise HTTPException(status_code=400, detail="A photo is required")
+        return redirect("/lookbook", "Choose a photo first")
     look = LookPhoto(photo=path, taken_on=taken_on, notes=notes)
     if outfit_id and (outfit := session.get(Outfit, outfit_id)):
         look.outfit_id, look.items = outfit.id, list(outfit.items)
-        outfit.wear()
+        outfit.wear(taken_on)
     session.add(look)
     session.commit()
     return redirect(f"/lookbook/{look.id}")
@@ -56,14 +61,24 @@ def pickable(session: SessionDep, look: LookPhoto) -> list[Item]:
 
 
 @router.get("/{look_id}")
-def show_look(request: Request, session: SessionDep, look_id: int, error: str = ""):
+def show_look(
+    request: Request, session: SessionDep, look_id: int, error: str = "", saved: bool = False
+):
     look = get_or_404(session, LookPhoto, look_id)
     return templates.TemplateResponse(
         request,
         "lookbook/detail.html",
         {"look": look, "items": pickable(session, look), "worn": {i.id for i in look.items},
-         "error": error},
+         "error": error, "saved": saved},
     )  # fmt: skip
+
+
+def save_look(session, look_id: int, item_ids: list[int], notes: str, rating: int | None):
+    look = get_or_404(session, LookPhoto, look_id)
+    look.items = items_by_ids(session, item_ids)
+    look.notes, look.rating = notes, rating
+    session.commit()
+    return look
 
 
 @router.post("/{look_id}")
@@ -74,16 +89,21 @@ def update_look(
     notes: Annotated[str, Form()] = "",
     rating: Annotated[int | None, Form(ge=1, le=5)] = None,
 ):
-    look = get_or_404(session, LookPhoto, look_id)
-    look.items = items_by_ids(session, item_ids)
-    look.notes, look.rating = notes, rating
-    session.commit()
-    return redirect(f"/lookbook/{look_id}")
+    save_look(session, look_id, item_ids, notes, rating)
+    return redirect(f"/lookbook/{look_id}?saved=1")
 
 
 @router.post("/{look_id}/feedback")
-def ask_feedback(session: SessionDep, look_id: int):
-    look = get_or_404(session, LookPhoto, look_id)
+def ask_feedback(
+    session: SessionDep,
+    look_id: int,
+    item_ids: ItemIds,
+    notes: Annotated[str, Form()] = "",
+    rating: Annotated[int | None, Form(ge=1, le=5)] = None,
+):
+    """Save what is on the page, then ask: the stylist should know the notes, and nothing
+    typed may get lost."""
+    look = save_look(session, look_id, item_ids, notes, rating)
     text, error = ai_module.run_ai(lambda ai: feedback(look, ai))
     if text:
         look.ai_feedback = text

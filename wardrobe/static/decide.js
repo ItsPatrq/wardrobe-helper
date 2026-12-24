@@ -13,6 +13,35 @@
   var cards = {}; // piece id -> promise of its card's HTML
   var saving = Promise.resolve(); // decisions are sent one after another, in order
   var KEEP = 20;
+  var older = []; // steps too old to undo, still counted on the last screen
+  var PLACE = "decide:" + location.search, FRESH = 12 * 3600 * 1000;
+  cards[queue[0]] = Promise.resolve(stage.innerHTML); // sent with the page
+
+  // ---- Leaving and coming back goes on where it stopped ----
+  function keepPlace() {
+    try {
+      sessionStorage.setItem(PLACE, JSON.stringify({ queue: queue, total: total, at: at, later: later, past: past, older: older, time: Date.now() }));
+    } catch (e) { /* private window: starts over */ }
+  }
+
+  function findPlace() {
+    var kept, open = queue;
+    try { kept = JSON.parse(sessionStorage.getItem(PLACE)); } catch (e) { return false; }
+    if (!kept || Date.now() - kept.time > FRESH) return false;
+    var still = function (id) { return open.indexOf(id) >= 0; };
+    later = kept.later.filter(still);
+    var ahead = kept.queue.slice(kept.at).filter(still);
+    var known = kept.later.concat(ahead);
+    var added = open.filter(function (id) { return known.indexOf(id) < 0; });
+    ahead = ahead.concat(added);
+    queue = kept.queue.slice(0, kept.at).filter(function (id) { return added.indexOf(id) < 0; });
+    at = queue.length;
+    queue = queue.concat(ahead);
+    total = queue.length;
+    past = kept.past.filter(function (step) { return queue.indexOf(step.ids[0]) >= 0; });
+    older = kept.older;
+    return at > 0;
+  }
 
   function post(url, values) {
     var body = new URLSearchParams();
@@ -50,6 +79,7 @@
   }
 
   function progress() {
+    keepPlace();
     var done = at >= queue.length;
     root.querySelector(".dk-count").textContent = done ? "" : (at + 1) + " of " + total;
     root.querySelector(".dk-bar i").style.width = (total ? (100 * at) / total : 100) + "%";
@@ -67,7 +97,7 @@
       if (name) name.focus({ preventScroll: true });
       preload();
     }).catch(function () {
-      window.toast({ text: "The next piece did not load. Is the app still running?" });
+      if (queue[at] === id) stage.replaceChildren(document.getElementById("dk-failed").content.cloneNode(true));
     });
   }
 
@@ -76,6 +106,7 @@
   }
 
   function end() {
+    try { sessionStorage.removeItem(PLACE); } catch (e) { /* nothing kept */ }
     var tally = { want: 0, skip: 0, bought: 0 }, sum = 0;
     past.concat(older).forEach(function (step) {
       if (step.value === "later") return;
@@ -96,7 +127,12 @@
     stage.querySelector("h1").focus();
   }
 
-  var older = []; // steps too old to undo, still counted on the last screen
+  // The piece on screen, or null while the next one is still loading: a decision must
+  // never land on a piece nobody saw.
+  function shown() {
+    var card = stage.querySelector(".dk-card");
+    return card && +card.dataset.piece === queue[at] ? card : null;
+  }
 
   function remember(step) {
     past.push(step);
@@ -104,9 +140,9 @@
   }
 
   function decide(value) {
-    var id = queue[at], shown = stage.querySelector(".dk-card");
-    if (!shown || +shown.dataset.piece !== id) return; // the next card is still loading
-    var step = { ids: [id], value: value, price: +shown.dataset.price };
+    var current = shown();
+    if (!current) return;
+    var step = { ids: [queue[at]], value: value, price: +current.dataset.price };
     remember(step);
     at += 1;
     show();
@@ -133,6 +169,7 @@
   function undo() {
     var step = past.pop();
     if (!step) return;
+    window.toast(null);
     at = queue.indexOf(step.ids[0]);
     if (step.batch) unskip(step.ids);
     else if (step.value === "later") later = later.filter(function (id) { return id !== step.ids[0]; });
@@ -145,7 +182,7 @@
   }
 
   function putOff() {
-    if (at >= queue.length) return;
+    if (!shown()) return;
     later.push(queue[at]);
     remember({ ids: [queue[at]], value: "later", price: 0 });
     at += 1;
@@ -158,6 +195,7 @@
     bought: function () { decide("bought"); },
     later: putOff,
     undo: undo,
+    retry: function () { show(true); },
     again: function () {
       queue = later; later = []; total = queue.length; at = 0;
       older = older.concat(past); past = [];
@@ -206,7 +244,10 @@
   });
 
   // ---- Filter sheet ----
-  document.getElementById("dk-filter").addEventListener("click", function () { sheet.showModal(); });
+  document.getElementById("dk-filter").addEventListener("click", function () {
+    if (bulk) bulk.querySelector("[data-n]").textContent = queue.length - at;
+    sheet.showModal();
+  });
   sheet.addEventListener("click", function (event) {
     if (event.target === sheet || event.target.closest("[data-close]")) sheet.close();
   });
@@ -225,6 +266,13 @@
     button.blur();
   });
 
-  progress();
-  preload();
+  window.addEventListener("online", function () {
+    if (stage.querySelector("[data-act=retry]")) show(true);
+  });
+
+  if (findPlace()) show();
+  else {
+    progress();
+    preload();
+  }
 })();

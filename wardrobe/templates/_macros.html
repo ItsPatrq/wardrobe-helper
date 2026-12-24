@@ -55,26 +55,29 @@
 </a>
 {% endmacro %}
 
+{# A photo of an owned item, or its name on a tile. #}
+{% macro item_photo(item) %}{% if item.photo %}<img class="pick-photo" src="/media/{{ item.photo|thumb }}" alt="{{ item.name }}" title="{{ item.name }}" loading="lazy">{% else %}<span class="pick-photo no-photo" title="{{ item.name }}">{{ item.name }}</span>{% endif %}{% endmacro %}
+
+{# Pick owned items: one strip per category, in the order clothes are put on. #}
 {% macro item_picker(items, selected) %}
-<div class="picker">
-  {% for item in items %}
-  <label class="pick"><input type="checkbox" name="item_id" value="{{ item.id }}" {% if item.id in selected %}checked{% endif %}>{{ photo(item.photo, item.name, small=true) }}<span>{{ item.name }}</span></label>
-  {% endfor %}
-</div>
+{% for category, group in by_category(items) %}
+<fieldset class="pick-strip">
+  <legend>{{ category.value|capitalize }} <span class="count">{{ group|length }}</span></legend>
+  <div class="picks">
+    {% for item in group if item.id in selected %}{{ pick(item, true) }}{% endfor %}
+    {% for item in group if item.id not in selected %}{{ pick(item, false) }}{% endfor %}
+  </div>
+</fieldset>
+{% endfor %}
 {% endmacro %}
+{% macro pick(item, on) %}<label class="pick" data-category="{{ item.category.value }}"><input type="checkbox" name="item_id" value="{{ item.id }}"{{ ' checked' if on }}>{{ item_photo(item) }}<span>{{ item.name }}</span></label>{% endmacro %}
 
 {% macro item_query(items) %}{% for i in items %}item_id={{ i.id }}{{ '&' if not loop.last }}{% endfor %}{% endmacro %}
 
-{% macro preview_src(items) %}/outfits/preview.png?{{ item_query(items) }}{% endmacro %}
-
-{% macro save_outfit_form(items, name='', notes='', source='rules') %}
-<form method="post" action="/outfits" class="row">
-  {% for i in items %}<input type="hidden" name="item_id" value="{{ i.id }}">{% endfor %}
-  <input type="hidden" name="name" value="{{ name }}">
-  <input type="hidden" name="notes" value="{{ notes }}">
-  <input type="hidden" name="source" value="{{ source }}">
-  <button>Save outfit</button>
-</form>
+{# An outfit as its items' photos, the largest first. #}
+{% macro fit(items) %}
+{% set shown = [] %}{% for category, group in by_category(items) %}{% for i in group %}{% if shown.append(i) %}{% endif %}{% endfor %}{% endfor %}
+<div class="fit fit-{{ [shown|length, 6]|min }}">{% for i in shown[:6] %}{{ item_photo(i) }}{% endfor %}</div>
 {% endmacro %}
 
 {% macro verdict_notes(verdict) %}
@@ -82,14 +85,23 @@
 {% endmacro %}
 
 {% macro suggestion_card(s, source) %}
-<div class="card">
-  <img class="thumb" src="{{ preview_src(s.items) }}" alt="">
+<form class="card idea" method="post" action="/outfits">
+  {{ fit(s.items) }}
   {% if s.name %}<strong>{{ s.name }}</strong>{% endif %}
-  <div class="muted">{{ s.items|map(attribute='name')|join(' + ') }}</div>
-  {% if s.why %}<p>{{ s.why }}</p>{% endif %}
-  {{ verdict_notes(s.verdict) }}
-  {{ save_outfit_form(s.items, s.name, s.why or s.verdict.notes|join(' '), source) }}
-</div>
+  <span class="small">{{ s.items|map(attribute='name')|join(' + ') }}</span>
+  {% if s.why %}<p class="small muted">{{ s.why }}</p>{% else %}<p class="small muted">{{ s.verdict.notes|join(' ') }}</p>{% endif %}
+  {% for i in s.items %}<input type="hidden" name="item_id" value="{{ i.id }}">{% endfor %}
+  <input type="hidden" name="name" value="{{ s.name }}">
+  <input type="hidden" name="notes" value="{{ s.why or s.verdict.notes|join(' ') }}">
+  <input type="hidden" name="source" value="{{ source }}">
+  <div class="row idea-actions"><button name="wear" value="1">Wear this today</button><button class="secondary">Save</button></div>
+</form>
+{% endmacro %}
+
+{# "Wore it today": counts once a day; pressed by mistake, it can be taken back. #}
+{% macro worn_button(action, thing, label) %}
+{% if thing.worn_today %}<span class="row worn-today"><strong class="ok">✓ Worn today</strong><form method="post" action="{{ action }}"><input type="hidden" name="undo" value="1"><button class="linkish">Undo</button></form></span>
+{% else %}<form method="post" action="{{ action }}"><button>{{ label }}</button></form>{% endif %}
 {% endmacro %}
 
 {% macro offer_card(p, cheapest=false, cheapest_label='Cheapest', spotlight=false) %}

@@ -26,7 +26,8 @@
   }
 
   // detail: {text, link: {label, href}, undo: {url, values}}
-  function showToast(detail) {
+  function showToast(detail) { // null: take it away
+    if (!detail) return hideToast();
     toast.textContent = "";
     var text = document.createElement("span");
     text.className = "toast-text";
@@ -240,6 +241,69 @@
     });
   });
 
+  // ---- Buy list: coming back shows the same rows, at the same place ----
+  // Rows load as one scrolls, so the address remembers how far, the history entry where.
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href]");
+    if (event.defaultPrevented || !link || link.target || location.pathname !== "/buy") return;
+    var rows = all(".buy-row:not([hidden])").filter(function (row) { return row.getBoundingClientRect().bottom > 80; });
+    var row = link.closest(".buy-row") || rows[0];
+    if (!row) return;
+    var from = rows.indexOf(row);
+    var url = new URL(location.href);
+    url.searchParams.set("upto", row.id.replace("buy-", ""));
+    history.replaceState({
+      rows: rows.slice(from, from + 5).map(function (r) { return r.id; }), // it may be gone by then
+      top: row.getBoundingClientRect().top
+    }, "", url);
+  });
+  if (history.state && history.state.rows) {
+    history.scrollRestoration = "manual";
+    var back = history.state.rows.map(function (id) { return document.getElementById(id); }).find(Boolean);
+    if (back) scrollTo(0, back.getBoundingClientRect().top + scrollY - history.state.top);
+  }
+
+  // ---- A button that replaces text one has edited asks first ----
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-replaces]");
+    var field = button && document.getElementById(button.dataset.replaces);
+    if (field && field.value !== field.defaultValue && !confirm("Replace the text you wrote?")) event.preventDefault();
+  });
+
+  // ---- Copy buttons ----
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-copy]");
+    if (!button) return;
+    navigator.clipboard.writeText(document.getElementById(button.dataset.copy).value).then(function () {
+      button.dataset.was = button.dataset.was || button.textContent;
+      button.textContent = "Copied";
+      setTimeout(function () { button.textContent = button.dataset.was; }, 2000);
+    }, function () { showToast({ text: "The browser did not allow copying. Select the text instead." }); });
+  });
+
+  // ---- Picking clothes: the picks stay in view, with what is missing ----
+  var NEEDED = { top: "top", bottom: "trousers", shoes: "shoes" };
+  all("[data-picks]").forEach(function (bar) {
+    var form = bar.closest("form"), row = bar.querySelector("[data-picked]"), note = bar.querySelector("[data-missing]");
+    function update() {
+      var picked = all('input[name="item_id"]:checked', form).map(function (box) { return box.closest(".pick"); });
+      row.replaceChildren.apply(row, picked.map(function (pick) {
+        return pick.querySelector(".pick-photo").cloneNode(true);
+      }));
+      var has = picked.map(function (pick) { return pick.dataset.category; });
+      if (has.indexOf("outerwear") >= 0) has.push("top");
+      var missing = Object.keys(NEEDED).filter(function (c) { return has.indexOf(c) < 0; }).map(function (c) { return NEEDED[c]; });
+      note.textContent = !picked.length ? "Pick what goes together" : missing.length ? "No " + missing.join(", no ") + " yet" : "Complete outfit";
+    }
+    form.addEventListener("change", update);
+    update();
+  });
+
+  // ---- A menu opened near the edge of the screen is brought into view ----
+  document.addEventListener("toggle", function (event) {
+    if (event.target.matches("details.split-more[open]")) event.target.querySelector(".menu").scrollIntoView({ block: "nearest" });
+  }, true);
+
   // ---- Menus close on a click elsewhere and on Escape ----
   var MENUS = "details.nav-more[open], details.split-more[open]";
   document.addEventListener("click", function (event) {
@@ -271,13 +335,14 @@
   // ---- Slow forms say they are working and cannot be sent twice ----
   document.addEventListener("submit", function (event) {
     var form = event.target;
-    if (event.defaultPrevented || !form.dataset.busy) return;
     var button = event.submitter || form.querySelector("button");
+    var busy = button && button.dataset.busy || form.dataset.busy;
+    if (event.defaultPrevented || !busy) return;
     setTimeout(function () { // after the browser has read the form
       button.dataset.label = button.innerHTML;
       button.disabled = true;
       button.innerHTML = '<span class="spinner"></span>';
-      button.appendChild(document.createTextNode(form.dataset.busy));
+      button.appendChild(document.createTextNode(busy));
     }, 0);
   });
   window.addEventListener("pageshow", function (event) { // back button

@@ -48,8 +48,10 @@ def buy_list(
     show: str = "open",
     size: bool = False,
     after: int | None = None,
+    upto: int | None = None,
 ):
-    """The buy list, ``PAGE_ROWS`` at a time: ``after`` (a piece id) asks for the next ones.
+    """The buy list, ``PAGE_ROWS`` at a time: ``after`` (a piece id) asks for the next ones,
+    ``upto`` for everything through that piece (coming back to where one was).
 
     The place is a piece rather than a number, because rows leave the list as they are
     decided on while the owner reads.
@@ -59,11 +61,14 @@ def buy_list(
     if show == "want":  # what can be ordered right now comes first
         rows.sort(key=lambda row: not row.ready)
     in_order = [row for _, members in grouped(rows, group) for row in members]
-    place = next((n for n, row in enumerate(in_order, 1) if row.piece.id == after), 0)
-    left = shown_in(in_order[place:], show, size)
+    places = {row.piece.id: n for n, row in enumerate(in_order, 1)}
+    left = shown_in(in_order[places.get(after, 0) :], show, size)
+    until = places.get(upto, 0)
+    # Some rows more, so that the piece is not stuck at the bottom of the screen.
+    count = max(PAGE_ROWS, sum(places[row.piece.id] <= until for row in left) + 10)
     context = {
-        "groups": grouped(left[:PAGE_ROWS], group),
-        "next_after": left[PAGE_ROWS - 1].piece.id if len(left) > PAGE_ROWS else None,
+        "groups": grouped(left[:count], group),
+        "next_after": left[count - 1].piece.id if len(left) > count else None,
         "group": group,
         "show": show,
         "size": size,

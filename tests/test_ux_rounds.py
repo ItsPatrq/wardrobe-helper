@@ -3,6 +3,7 @@
 import io
 import json
 import time
+from datetime import date, timedelta
 
 from sqlmodel import select
 
@@ -14,9 +15,11 @@ from wardrobe.models import (
     Decision,
     InspirationPiece,
     Item,
+    Outfit,
     PricePoint,
     Product,
 )
+from wardrobe.outfits import current_season, suggest
 from wardrobe.pricing import PriceInfo
 from wardrobe.web import link_items, plan_usage
 
@@ -307,3 +310,85 @@ def test_a_small_piece_is_cut_out_with_its_surroundings():
 
     assert crop_span(0.5, 0.52, 1000) == (410, 610)  # a ring: 20 px grows to 200
     assert crop_span(0.0, 0.01, 1000)[0] == 0 and crop_span(0.2, 0.8, 1000) == (152, 848)
+
+
+# ---- Round 3 ----
+
+
+def test_wearing_counts_once_a_day_and_can_be_taken_back(client, session):
+    earlier = date.today() - timedelta(days=9)
+    tee_, shoes = Item(name="Tee", times_worn=3, last_worn=earlier), Item(name="Shoes")
+    outfit = Outfit(items=[tee_, shoes])
+    session.add(outfit)
+    session.commit()
+    ids = outfit.id, tee_.id
+    for _ in range(2):
+        client.post(f"/wardrobe/{ids[1]}/worn")
+        client.post(f"/outfits/{ids[0]}/worn")
+    session.expire_all()
+    assert (tee_.times_worn, shoes.times_worn, outfit.times_worn) == (4, 1, 1)
+    assert "Worn today" in client.get(f"/wardrobe/{ids[1]}").text
+    client.post(f"/outfits/{ids[0]}/worn", data={"undo": "1"})
+    session.expire_all()
+    assert (tee_.times_worn, tee_.last_worn, shoes.last_worn) == (3, earlier, None)
+    outfit.wear(earlier - timedelta(days=1))  # a lookbook photo from before
+    assert (tee_.times_worn, tee_.last_worn) == (4, earlier)
+
+
+def test_wearing_an_idea_saves_it_once(client, session):
+    session.add_all([Item(name="Tee", category="top"), Item(name="Jeans", category="bottom")])
+    session.commit()
+    for _ in range(2):
+        client.post("/outfits", data={"item_id": [1, 2], "wear": "1"})
+    assert [o.times_worn for o in session.exec(select(Outfit))] == [1]
+
+
+def test_ideas_vary_and_leave_out_what_was_just_worn():
+    def item(n, category, **fields):
+        return Item(id=n, name=str(n), category=category, color="grey", **fields)
+
+    worn = item(4, Category.BOTTOM, last_worn=date.today())
+    items = [item(n, Category.TOP) for n in (1, 2)] + [item(3, Category.BOTTOM), worn]
+    items += [item(n, Category.SHOES) for n in (5, 6)]
+    ideas = suggest(items, limit=2)
+    assert len({s.items[2].id for s in ideas}) == 2 and ideas[0].items[1].id == 3
+    first, others = suggest(items, limit=3), suggest(items, limit=3, skip=3)
+    seen = [tuple(i.id for i in s.items) for s in first + others]
+    assert len(set(seen)) == 6
+    assert current_season(date(2026, 12, 24)) == "autumn-winter"
+
+
+def test_a_wrong_measurement_is_shown_back_and_the_rest_saved(client, session):
+    page = client.post("/profile", data={"chest_cm": "98 cm", "waist_cm": "around 80"}).text
+    assert "Saved, except Waist" in page and 'value="around 80"' in page
+    assert session.get(BodyProfile, 1).chest_cm == 98
+
+
+def test_a_file_that_is_no_photo_keeps_the_form(client):
+    files = {"photo": ("x.png", b"text", "image/png")}
+    page = client.post("/wardrobe", data={"name": "Linen shirt"}, files=files).text
+    assert "That file is not a photo" in page and 'value="Linen shirt"' in page
+
+
+def test_wardrobe_search_matches_every_word_anywhere(client, session):
+    session.add_all([
+        Item(name="Wide-leg trousers", color="brown", category="bottom"),
+        Item(name="Brown belt", category="accessory"),
+    ])  # fmt: skip
+    session.commit()
+    page = client.get("/wardrobe?q=trouser brown").text
+    assert "Wide-leg trousers" in page and "Brown belt" not in page
+    assert "No match for" in client.get("/wardrobe?q=zzz").text
+
+
+def test_deleting_an_item_says_which_outfits_lose_it(client, session):
+    item = Item(name="Shoes")
+    session.add(Outfit(items=[item]))
+    session.commit()
+    assert "It is in 1 outfit, which will lose it." in client.get(f"/wardrobe/{item.id}").text
+
+
+def test_the_buy_list_reopens_through_the_piece_one_left_from(client, session, ai_on):
+    pieces = add_pieces(session, 50)
+    page = client.get(f"/buy?upto={pieces[34].id}").text
+    assert page.count('class="buy-row"') == 45  # and ten more, to scroll it into place

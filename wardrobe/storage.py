@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import BinaryIO
 
-from fastapi import HTTPException, UploadFile
+from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from wardrobe.config import get_settings
@@ -35,13 +35,14 @@ def save_file(source: BinaryIO | Path, folder: str) -> str:
 
 
 def save_image(upload: UploadFile | None, folder: str) -> str | None:
-    """Store an uploaded image (see ``save_file``); ``None`` when nothing was uploaded."""
+    """Store an uploaded image (see ``save_file``); ``None`` when nothing was uploaded.
+    Raises ``NotAnImage`` with a message for the owner."""
     if upload is None or not upload.filename:
         return None
     try:
         return save_file(upload.file, folder)
     except NotAnImage as exc:
-        raise HTTPException(status_code=400, detail="Uploaded file is not an image") from exc
+        raise NotAnImage("That file is not a photo. Choose a JPG, PNG or WebP.") from exc
 
 
 def load_image(source: BinaryIO | Path) -> Image.Image:

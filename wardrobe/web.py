@@ -3,6 +3,7 @@
 import json
 import re
 import time
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode, urlparse
@@ -19,6 +20,7 @@ from wardrobe.buying import best_offer
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
 from wardrobe.models import (
+    WEAR_ORDER,
     Category,
     Condition,
     Formality,
@@ -251,7 +253,21 @@ def price_verdict(product) -> tuple[str, str]:
     return "steady", f"It was {money(low.price)} on {day(low.checked_at)}, the lowest seen."
 
 
+def by_category(items) -> list[tuple[Category, list]]:
+    """Items grouped in the order clothes are put on."""
+    groups = [(c, [i for i in items if i.category == c]) for c in WEAR_ORDER]
+    return [(category, members) for category, members in groups if members]
+
+
+def long_date(day) -> str:
+    """Like Tuesday 22 December, with the year when it is not this one."""
+    year = "" if day.year == date.today().year else f" {day.year}"
+    return f"{day:%A} {day.day} {day:%B}{year}"
+
+
+templates.env.filters["long_date"] = long_date
 templates.env.globals.update(
+    by_category=by_category,
     price_verdict=price_verdict,
     price_chart=price_chart,
     wardrobe_count=wardrobe_count,

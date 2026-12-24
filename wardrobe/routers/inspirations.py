@@ -32,7 +32,7 @@ from wardrobe.models import (
     PieceBase,
     Product,
 )
-from wardrobe.storage import delete_media, save_image
+from wardrobe.storage import NotAnImage, delete_media, save_image
 from wardrobe.url_import import AlreadyImported, URLImportError, import_from_url
 from wardrobe.web import RELOAD, SessionDep, from_htmx, get_or_404, redirect, templates
 
@@ -164,9 +164,12 @@ def create_inspiration(
     source: Annotated[str, Form()] = "",
     notes: Annotated[str, Form()] = "",
 ):
-    path = save_image(photo, "inspirations")
+    try:
+        path = save_image(photo, "inspirations")
+    except NotAnImage as exc:
+        return list_url(str(exc))
     if path is None:
-        raise HTTPException(status_code=400, detail="A photo is required")
+        return list_url("Choose a photo first")
     inspiration = add_inspiration(session, path, source, notes)
     start_new_looks(background, session, [inspiration])
     return detail_url(inspiration.id)

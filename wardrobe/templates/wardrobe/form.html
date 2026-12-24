@@ -18,7 +18,7 @@
 <form class="stack" method="post" enctype="multipart/form-data" action="{{ '/wardrobe' if is_new else back }}">
   {% if is_new %}{% if piece %}<input type="hidden" name="piece_id" value="{{ piece.id }}">{% endif %}{% if product %}<input type="hidden" name="product_id" value="{{ product.id }}">{% endif %}{% endif %}
   <label>Name <input name="name" required value="{{ item.name }}" placeholder="White oversized tee"></label>
-  <label>Photo <input type="file" name="photo" accept="image/*"></label>
+  <label>Photo <input type="file" name="photo" accept="image/*"{% if photo_error %} aria-invalid="true"{% endif %}>{% if photo_error %}<span class="field-error" role="alert">{{ photo_error }}</span>{% endif %}</label>
   <label>Category {{ select('category', categories, item.category) }}</label>
   <label>Size <input name="size" value="{{ item.size }}"></label>
   <label>Purchase price ({{ settings().currency }}) <input name="purchase_price" type="number" step="0.01" min="0" value="{{ item.purchase_price if item.purchase_price is not none else '' }}"></label>

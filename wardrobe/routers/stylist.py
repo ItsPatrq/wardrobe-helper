@@ -14,15 +14,17 @@ router = APIRouter(prefix="/stylist", tags=["stylist"])
 
 
 @router.get("")
-def conversations(request: Request, session: SessionDep, error: str = ""):
+def conversations(request: Request, session: SessionDep, error: str = "", message: str = ""):
     chats = session.exec(select(Conversation).order_by(col(Conversation.created_at).desc())).all()
     return templates.TemplateResponse(
-        request, "stylist/list.html", {"conversations": chats, "error": error}
+        request,
+        "stylist/list.html",
+        {"conversations": chats, "error": error, "message": message},
     )
 
 
 @router.post("")
-def start(session: SessionDep, message: Annotated[str, Form()]):
+def start(request: Request, session: SessionDep, message: Annotated[str, Form()]):
     if not message.strip():
         return redirect("/stylist", "Write a message first")
     conversation = Conversation()
@@ -32,25 +34,40 @@ def start(session: SessionDep, message: Annotated[str, Form()]):
     if error:  # don't keep an empty conversation around
         session.delete(conversation)
         session.commit()
-        return redirect("/stylist", error)
+        return conversations(request, session, no_answer(error), message)
     return redirect(f"/stylist/{conversation.id}")
 
 
-@router.get("/{conversation_id}")
-def show(request: Request, session: SessionDep, conversation_id: int, error: str = ""):
-    conversation = get_or_404(session, Conversation, conversation_id)
-    return templates.TemplateResponse(
-        request, "stylist/chat.html", {"conversation": conversation, "error": error}
+def no_answer(error: str) -> str:
+    return (
+        f"The stylist did not answer. Your question is still here, so you can ask again. ({error})"
     )
 
 
+def chat_page(request: Request, conversation: Conversation, error: str = "", message: str = ""):
+    return templates.TemplateResponse(
+        request,
+        "stylist/chat.html",
+        {"conversation": conversation, "error": error, "message": message},
+    )
+
+
+@router.get("/{conversation_id}")
+def show(request: Request, session: SessionDep, conversation_id: int):
+    return chat_page(request, get_or_404(session, Conversation, conversation_id))
+
+
 @router.post("/{conversation_id}")
-def send(session: SessionDep, conversation_id: int, message: Annotated[str, Form()]):
+def send(
+    request: Request, session: SessionDep, conversation_id: int, message: Annotated[str, Form()]
+):
     conversation = get_or_404(session, Conversation, conversation_id)
     if not message.strip():
-        return redirect(f"/stylist/{conversation_id}", "Write a message first")
+        return chat_page(request, conversation, "Write a message first")
     _, error = ai_module.run_ai(lambda ai: reply(session, conversation, message.strip(), ai))
-    return redirect(f"/stylist/{conversation_id}", error)
+    if error:
+        return chat_page(request, conversation, no_answer(error), message)
+    return redirect(f"/stylist/{conversation_id}#last")
 
 
 @router.post("/{conversation_id}/delete")
