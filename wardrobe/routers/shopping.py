@@ -12,10 +12,10 @@ from wardrobe import look
 from wardrobe.buying import blocked_shops
 from wardrobe.catalogue import current_deals
 from wardrobe.config import get_settings
-from wardrobe.models import Inspiration, InspirationPiece, Match, Product
+from wardrobe.models import OWNER_REJECTED, Inspiration, InspirationPiece, Match, Product
 from wardrobe.pricing import PriceInfo, record_price, refresh, refresh_all, shop_name
 from wardrobe.shops import shop_links
-from wardrobe.web import SessionDep, back_to, get_or_404, redirect, templates
+from wardrobe.web import SessionDep, back_to, event, from_htmx, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/shopping", tags=["shopping"])
 
@@ -243,26 +243,44 @@ def delete_product(session: SessionDep, product_id: int):
     return redirect("/shopping")
 
 
+def offer_event(name: str, product: Product, text: str, undo: str = ""):
+    """Tell the page an offer was turned down or restored."""
+    detail = {"product": product.id, "piece": product.piece and product.piece.base.id, "text": text}
+    if undo:
+        detail["undo"] = {"url": f"/shopping/products/{product.id}/{undo}", "values": {}}
+    return event(name, **detail)
+
+
 @router.post("/products/{product_id}/reject")
 def reject_product(request: Request, session: SessionDep, product_id: int):
-    """Not like the photo: remove the offer and never offer that page for the piece again."""
+    """Not like the photo: hide the offer (it can be restored) and never offer that page
+    for the piece again."""
     product = get_or_404(session, Product, product_id)
     if product.piece is not None:
         piece = product.piece.base
         if product.url not in piece.rejected:
             piece.rejected_urls = "\n".join([*piece.rejected, product.url])
             session.add(piece)
-    back = f"/inspirations/{product.piece.inspiration_id}" if product.piece else "/shopping"
-    session.delete(product)
+    product.photo_rejection, product.tracked = OWNER_REJECTED, False
+    session.add(product)
     session.commit()
+    if from_htmx(request):
+        return offer_event("rejected", product, "Offer removed: not like the photo", "restore")
+    back = f"/inspirations/{product.piece.inspiration_id}" if product.piece else "/shopping"
     return redirect(back_to(request, back))
 
 
 @router.post("/products/{product_id}/restore")
 def restore_product(request: Request, session: SessionDep, product_id: int):
-    """Show an offer the photo check turned down after all (and track its price again)."""
+    """Show an offer the photo check or the owner turned down (and track its price again)."""
     product = get_or_404(session, Product, product_id)
     product.photo_rejection, product.tracked = "", True
+    if product.piece is not None:
+        piece = product.piece.base
+        piece.rejected_urls = "\n".join(url for url in piece.rejected if url != product.url)
+        session.add(piece)
     session.add(product)
     session.commit()
+    if from_htmx(request):
+        return offer_event("restored", product, "Offer restored")
     return redirect(back_to(request, "/shopping"))

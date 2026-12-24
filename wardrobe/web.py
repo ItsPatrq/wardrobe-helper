@@ -1,11 +1,13 @@
 """Shared web helpers: Jinja templates and common dependencies."""
 
+import json
 import re
+import time
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode, urlparse
 
-from fastapi import Depends, Form, HTTPException, Request
+from fastapi import Depends, Form, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
@@ -30,12 +32,12 @@ from wardrobe.models import (
 from wardrobe.storage import thumb_of
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
-STYLESHEET = Path(__file__).parent / "static" / "style.css"
+STATIC = Path(__file__).parent / "static"
 
 
 def asset_version() -> int:
-    """Changes whenever the stylesheet does, so browsers never keep an outdated copy."""
-    return STYLESHEET.stat().st_mtime_ns
+    """Changes whenever a static file does, so browsers never keep an outdated copy."""
+    return max(path.stat().st_mtime_ns for path in STATIC.iterdir())
 
 
 templates.env.globals.update(
@@ -94,13 +96,22 @@ def manual_search(piece) -> dict:
 
 
 def plan_usage() -> list[dict]:
-    """The subscription's 5-hour and weekly limits for the header: % used, reset time."""
+    """The subscription's 5-hour and weekly limits for the header: % used, reset time.
+
+    Claude Code reports them only while the AI works, so a window may have been reset
+    since the last report: then nothing is known to be used.
+    """
     now = limits.latest()
+
+    def over(key: str) -> bool:
+        return 0 < now.get(f"{key}_resets", 0) <= time.time()
+
     return [
-        {"name": label, "percent": round(now[key] * 100), "resets": limits.reset_in(key)}
+        {"name": label, "percent": 0 if over(key) else round(now[key] * 100),
+         "resets": "" if over(key) else limits.reset_in(key), "over": over(key)}
         for key, label in zip(limits.WINDOWS, ("5 h", "week"), strict=True)
         if key in now
-    ]
+    ]  # fmt: skip
 
 
 def active_searches() -> int:
@@ -164,7 +175,7 @@ def price_chart(product, width: int = 560, height: int = 180) -> dict | None:
     The 30-day lowest the discount is judged by is drawn as a dashed line: a "sale"
     price above it is a raised regular price, visible at a glance.
     """
-    history = list(product.history)
+    history = product.readings
     if len(history) < 2:
         return None
     reference = product.promo_reference
@@ -214,7 +225,7 @@ templates.env.filters["duration"] = lambda seconds: f"{seconds // 60}:{seconds %
 
 def link_items(text: str) -> Markup:
     """Escape text and turn "#12" item references into links to the wardrobe."""
-    return Markup(re.sub(r"#(\d+)", r'<a href="/wardrobe/\1">#\1</a>', str(escape(text))))
+    return Markup(re.sub(r"(?<!&)#(\d+)", r'<a href="/wardrobe/\1">#\1</a>', str(escape(text))))
 
 
 templates.env.filters["link_items"] = link_items
@@ -229,6 +240,16 @@ def get_or_404[T](session: Session, model: type[T], object_id: int) -> T:
     if obj is None:
         raise HTTPException(status_code=404, detail=f"{model.__name__} not found")
     return obj
+
+
+def from_htmx(request: Request) -> bool:
+    """Whether htmx sent the request (the page stays; without JavaScript it reloads)."""
+    return request.headers.get("hx-request") == "true"
+
+
+def event(name: str, **detail) -> Response:
+    """Answer htmx with nothing to swap and an event static/app.js acts on."""
+    return Response(status_code=204, headers={"HX-Trigger": json.dumps({name: detail})})
 
 
 RELOAD = {"HX-Refresh": "true"}  # htmx reloads the whole page
@@ -250,5 +271,5 @@ def redirect(url: str, error: str | None = None) -> RedirectResponse:
     if not url.startswith("/") or url[1:2] in ("/", "\\"):
         url = "/"
     if error:
-        url = f"{url}?{urlencode({'error': error[:300]})}"
+        url = f"{url}{'&' if '?' in url else '?'}{urlencode({'error': error[:300]})}"
     return RedirectResponse(url, status_code=303)

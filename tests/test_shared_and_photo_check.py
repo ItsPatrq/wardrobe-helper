@@ -46,7 +46,7 @@ def test_offers_without_the_signature_are_dropped(client, session, ai_on, monkey
     assert plain.url == "https://b.pl/plain" and plain.photo_rejection == "plain jersey"
     assert not plain.tracked
     page = client.get(f"/inspirations/{piece.inspiration_id}").text
-    assert "Turned down by the photo check (1)" in page and "plain jersey" in page
+    assert "Turned down: not like the photo (1)" in page and "plain jersey" in page
     client.post(f"/shopping/products/{plain.id}/restore")
     session.refresh(plain)
     assert plain.photo_rejection == "" and plain.tracked
@@ -63,8 +63,13 @@ def test_rejected_offer_is_removed_and_never_suggested_again(client, session, ai
     product = session.exec(select(Product)).one()
     client.post(f"/shopping/products/{product.id}/reject")
     session.expire_all()
-    assert session.exec(select(Product)).all() == []
-    assert "https://b.pl/plain" in search_prompt(session.get(InspirationPiece, piece.id))
+    piece = session.get(InspirationPiece, piece.id)
+    assert piece.offers() == [] and not piece.photo_rejected[0].tracked  # hidden, not checked
+    assert "https://b.pl/plain" in search_prompt(piece)
+    client.post(f"/shopping/products/{product.id}/restore")  # changed their mind
+    session.expire_all()
+    piece = session.get(InspirationPiece, piece.id)
+    assert [p.url for p in piece.offers()] == ["https://b.pl/plain"] and piece.rejected == []
 
 
 def test_a_shared_piece_is_searched_once(client, session, ai_on, monkeypatch):

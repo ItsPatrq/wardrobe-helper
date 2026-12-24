@@ -14,8 +14,8 @@
         ('Material', item.material), ('Pattern', item.pattern),
         ('Formality', item.formality.value), ('Season', item.season.value),
         ('Condition', item.condition.value), ('Status', item.status.value),
-        ('Bought', ((item.purchase_price ~ ' ' ~ settings().currency) if item.purchase_price is not none else '') ~ ((' on ' ~ item.purchase_date) if item.purchase_date else '')),
-        ('Est. value', (item.estimated_value ~ ' ' ~ settings().currency) if item.estimated_value is not none else ''),
+        ('Bought', (item.purchase_price|money(settings().currency) if item.purchase_price is not none else '') ~ ((' on ' ~ item.purchase_date) if item.purchase_date else '')),
+        ('Est. value', item.estimated_value|money(settings().currency) if item.estimated_value is not none else ''),
         ('Worn', item.times_worn ~ ' times' ~ ((', last ' ~ item.last_worn) if item.last_worn else '')),
       ] if value %}
       <tr><th>{{ label }}</th><td>{{ value }}</td></tr>

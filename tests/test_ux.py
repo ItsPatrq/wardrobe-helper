@@ -74,7 +74,8 @@ def test_buy_list_shows_each_piece_once_and_records_decisions(client, session, a
     client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "want"})
     session.refresh(first)
     assert first.decision == Decision.WANT
-    assert "1 piece marked" in client.get("/buy").text
+    assert 'id="buy-' not in client.get("/buy").text  # decided: not on "to decide" any more
+    assert 'id="buy-' in client.get("/buy?show=want").text
 
     client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "bought"})
     session.expire_all()

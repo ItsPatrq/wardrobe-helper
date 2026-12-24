@@ -10,7 +10,7 @@ from datetime import date
 
 import httpx
 
-from wardrobe.models import InspirationPiece, Item, Product
+from wardrobe.models import Decision, InspirationPiece, Item, Product
 from wardrobe.pricing import http_client
 from wardrobe.storage import NotAnImage, media_file, save_file
 from wardrobe.url_import import URLImportError, download_image
@@ -48,5 +48,17 @@ def photo_for(piece: InspirationPiece | None, product: Product | None) -> str | 
 
 def mark_bought(product: Product | None) -> None:
     """Stop checking the price of something the owner has bought."""
-    if product is not None:
-        product.tracked = False
+    if product is not None and product.tracked:
+        product.tracked, product.paused_by_purchase = False, True
+
+
+def decide(piece: InspirationPiece, decision: Decision) -> None:
+    """Record what the owner decided about a piece. Buying it stops the price checks of
+    all its offers; taking that back resumes the ones that were checked before."""
+    base = piece.base
+    base.decision = decision
+    for product in base.products:
+        if decision == Decision.BOUGHT:
+            mark_bought(product)
+        elif product.paused_by_purchase:
+            product.tracked, product.paused_by_purchase = True, False

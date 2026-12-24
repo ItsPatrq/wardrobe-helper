@@ -17,6 +17,7 @@ ROUND_RATES_PLN = {
     "DKK": 0.6,
     "CZK": 0.17,
     "HUF": 0.011,
+    "RON": 0.85,
 }
 
 

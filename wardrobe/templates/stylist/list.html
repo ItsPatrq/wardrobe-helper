@@ -5,7 +5,7 @@
 <h1>Your stylist</h1>
 {{ error_banner(error) }}
 {% if not ai_enabled() %}<p class="card error">The stylist needs an AI provider. {{ ai_not_configured }}</p>{% endif %}
-<form class="card stack" method="post" action="/stylist">
+<form class="card stack" method="post" action="/stylist" data-busy="Thinking…">
   <label>Ask anything <textarea name="message" rows="3" required placeholder="What should I wear to a friend's wedding in October? / What one item would add the most to my wardrobe?"></textarea></label>
   <div><button>Ask</button></div>
 </form>

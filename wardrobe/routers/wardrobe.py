@@ -6,8 +6,16 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from sqlmodel import col, or_, select
 
-from wardrobe.bought import mark_bought, photo_for, prefilled_item
-from wardrobe.models import Category, InspirationPiece, Item, ItemBase, ItemStatus, Product
+from wardrobe.bought import decide, mark_bought, photo_for, prefilled_item
+from wardrobe.models import (
+    Category,
+    Decision,
+    InspirationPiece,
+    Item,
+    ItemBase,
+    ItemStatus,
+    Product,
+)
 from wardrobe.storage import delete_media, save_image
 from wardrobe.web import SessionDep, get_or_404, templates
 
@@ -88,6 +96,9 @@ def create_item(
             "product_id": product and product.id,
         },
     )
+    if piece is not None:  # it is owned now: off the buy list, no more price checks
+        decide(piece, Decision.BOUGHT)
+        session.add(piece)
     mark_bought(product)
     session.add(item)
     session.commit()

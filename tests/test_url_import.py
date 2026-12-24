@@ -230,7 +230,7 @@ def test_import_page(client, session, monkeypatch):
 
     again = client.post("/inspirations/import", data={"url": POST}, follow_redirects=False)
     assert again.headers["location"].startswith("/inspirations?source=")
-    assert "imported before" in client.get(again.headers["location"]).text
+    assert "already saved this post" in client.get(again.headers["location"]).text
     assert len(session.exec(select(Inspiration)).all()) == 1
 
     response = client.post("/inspirations/import", data={"url": "https://nope.example/"})

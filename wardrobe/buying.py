@@ -66,6 +66,12 @@ class BuyRow:
     def decision(self) -> Decision:
         return self.piece.decision
 
+    @property
+    def ready(self) -> bool:
+        """Safe to order now: the owner's size (where it matters) and the price are confirmed."""
+        best = self.best
+        return bool(best and best.verified and (best.in_my_size or not best.size_matters))
+
 
 def all_pieces(session: Session) -> list[InspirationPiece]:
     query = (
@@ -92,12 +98,22 @@ def buy_rows(session: Session) -> list[BuyRow]:
     return list(rows.values())
 
 
+def row_of(session: Session, piece: InspirationPiece) -> BuyRow:
+    """One piece's row, as ``buy_rows`` would build it."""
+    base = piece.base
+    query = select(InspirationPiece).where(InspirationPiece.same_as_id == base.id)
+    looks = [base.inspiration]
+    for shared in session.exec(query.order_by(col(InspirationPiece.inspiration_id).desc())):
+        if shared.inspiration not in looks:
+            looks.append(shared.inspiration)
+    return BuyRow(base, looks, best_offer(base), len(base.offers()))
+
+
 def unfound(rows: list[BuyRow]) -> list[BuyRow]:
-    """Searched pieces without a single offer (candidates for a deeper search)."""
+    """Searched pieces nothing can be bought for: no offer at all, or none in the owner's
+    size and section (candidates for a deeper search)."""
     return [
-        row
-        for row in rows
-        if row.piece.searched and not row.offers and row.decision != Decision.SKIP
+        row for row in rows if row.piece.searched and not row.best and row.decision in UNDECIDED
     ]
 
 
@@ -105,13 +121,36 @@ GROUPS = {
     "look": lambda row: (row.looks[0].id, row.looks[0].title or f"Look #{row.looks[0].id}"),
     "category": lambda row: (list(Category).index(row.piece.category), row.piece.category.value),
 }
+UNDECIDED = (Decision.NONE, Decision.WANT)
 DECISION_FILTERS = {
-    "open": (Decision.NONE, Decision.WANT),
+    "open": (Decision.NONE,),
     "want": (Decision.WANT,),
     "bought": (Decision.BOUGHT,),
     "skip": (Decision.SKIP,),
     "all": tuple(Decision),
 }
+
+
+def shown_in(rows: list[BuyRow], show: str) -> list[BuyRow]:
+    """The rows of one tab. Undecided pieces are listed only when there is something to
+    decide on, an offer that can be bought; the others are under "not found yet"."""
+    wanted = DECISION_FILTERS.get(show, DECISION_FILTERS["open"])
+    return [
+        row
+        for row in rows
+        if row.decision in wanted and (row.best or row.decision != Decision.NONE)
+    ]
+
+
+def summary(rows: list[BuyRow]) -> dict:
+    """Tab counts, and what the pieces marked "want" cost."""
+    want = shown_in(rows, "want")
+    return {
+        "counts": {name: len(shown_in(rows, name)) for name in DECISION_FILTERS},
+        "want_total": total(want),
+        "want_ready": sum(row.ready for row in want),
+        "unfound": len(unfound(rows)),
+    }
 
 
 def grouped(rows: list[BuyRow], by: str) -> list[tuple[str, list[BuyRow]]]:

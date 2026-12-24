@@ -9,7 +9,7 @@
   {% endfor %}
 </div>
 {{ error_banner(error) }}
-<form class="stack" method="post" action="/stylist/{{ conversation.id }}" style="max-width: none">
+<form class="stack" method="post" action="/stylist/{{ conversation.id }}" style="max-width: none" data-busy="Thinking…">
   <textarea name="message" rows="3" required placeholder="Reply…"></textarea>
   <div class="row"><button>Send</button></div>
 </form>

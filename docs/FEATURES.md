@@ -39,7 +39,7 @@ Multipacks carry a pack size and show the price per item. Prices in other curren
 converted with round, approximate rates (EUR 4.3, USD 4.0, GBP 5.0 zł…, override with
 `WARDROBE_FX_RATES`) and shown as "≈ 390 zł". Each offer shows its delivery cost: known
 costs are added to the price used for "cheapest" and totals ("+ 21.99 zł delivery",
-"free delivery"), unknown ones show "+ shipment" and totals say so. Every found price is then
+"free delivery"), unknown ones show "+ delivery?" and totals say so. Every found price is then
 read from the shop's own page: confirmed prices are marked, pages that do not exist
 are dropped, and shops that block automated checks are marked "price not confirmed".
 "Find much cheaper lookalikes" searches for items that look very similar at no more

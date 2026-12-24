@@ -5,7 +5,7 @@
 {{ error_banner(error) }}
 <div class="row spread">
   <h1>Prices &amp; deals</h1>
-  <form method="post" action="/shopping/refresh"><button class="secondary">Check all prices now</button></form>
+  <form method="post" action="/shopping/refresh" data-busy="Checking every shop…"><button class="secondary">Check all prices now</button></form>
 </div>
 <p class="muted small">Prices are re-checked automatically while the app runs{% if settings().price_check_hours %} (every {{ '%g'|format(settings().price_check_hours) }} h, second-hand listings more often){% endif %}. A <span class="promo real">real deal</span> is cheaper than the lowest price of the 30 days before the sale — as the shop states it (EU Omnibus rule), or as this app read it on the shop page at least twice. Prices an AI search reported never count.</p>
 

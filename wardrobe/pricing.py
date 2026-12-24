@@ -218,6 +218,8 @@ def fetch_price(url: str, client: httpx.Client) -> PriceInfo:
     info = parse_price_page(response.text)
     if info is None:
         raise ValueError("no price found on the page")
+    if info.price <= 0:
+        raise ValueError("the page shows a price of 0")
     return info
 
 
@@ -228,12 +230,20 @@ def shop_name(url: str) -> str:
 def record_price(
     session: Session, product: Product, info: PriceInfo, verified: bool = False
 ) -> None:
-    """Store a price reading; ``verified`` when it was read from the shop's own page."""
+    """Store a price reading; ``verified`` when it was read from the shop's own page.
+
+    A price of 0 is a misread, not an offer: it is ignored.
+    """
+    if info.price <= 0:
+        return
     product.title = product.title or (info.title or "").strip()
     product.image_url = product.image_url or info.image_url
     if not product.gender:
         product.gender = guess_gender(info.gender, info.title)
-    product.currency = info.currency or product.currency
+    currency = info.currency or product.currency
+    if currency != product.currency:  # prices in another currency cannot be compared
+        product.lowest_price = product.highest_price = None
+    product.currency = currency
     product.price = info.price
     product.regular_price = info.regular_price
     product.lowest_30d = info.lowest_30d

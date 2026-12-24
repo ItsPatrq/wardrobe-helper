@@ -90,7 +90,9 @@ def draft_listing(item: Item, platform: str, ai: AI | None) -> ListingDraft:
             f"Condition: {item.condition.value}",
             item.notes,
         ]
-        title = " ".join(p for p in (item.brand, item.name, item.size) if p)[:60]
+        branded = item.name.casefold().startswith(item.brand.casefold())
+        brand = "" if branded else item.brand
+        title = " ".join(p for p in (brand, item.name, item.size) if p)[:60]
         return ListingDraft(title=title, description="\n".join(f for f in facts if f), price=price)
     s = get_settings()
     prompt = (

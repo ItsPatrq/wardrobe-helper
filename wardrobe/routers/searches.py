@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request, Response
 
 from wardrobe import jobs
-from wardrobe.web import RELOAD, back_to, redirect, templates
+from wardrobe.web import RELOAD, back_to, from_htmx, redirect, templates
 
 router = APIRouter(prefix="/searches", tags=["searches"])
 
@@ -31,4 +31,8 @@ def job_bar(request: Request, job_id: int):
 @router.post("/{job_id}/cancel")
 def cancel_search(request: Request, job_id: int):
     jobs.cancel(job_id)
+    if from_htmx(request):  # the button's own bar or list, now saying "cancelling"
+        if request.headers.get("hx-target") == "search-list":
+            return search_rows(request)
+        return job_bar(request, job_id)
     return redirect(back_to(request, "/searches"))

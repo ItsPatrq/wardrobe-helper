@@ -180,7 +180,6 @@ class LookStatus(StrEnum):
 
 
 WORKING = (LookStatus.QUEUED, LookStatus.ANALYSING, LookStatus.SHOPPING)
-PENDING = (LookStatus.IDLE, LookStatus.FAILED)  # not shopped yet
 
 
 class Inspiration(SQLModel, table=True):
@@ -224,7 +223,8 @@ class Inspiration(SQLModel, table=True):
 
     @property
     def needs_shopping(self) -> bool:
-        return self.status in PENDING
+        """Not broken down yet, or with pieces no shop was searched for."""
+        return not self.is_working and (not self.pieces or self.unsearched > 0)
 
 
 class PieceBase(FormModel):
@@ -352,6 +352,10 @@ class InspirationPiece(PieceBase, table=True):
         return next((p for p in self.offers(*NEW_MATCHES) if p.buyable), None)
 
 
+# Rejection reason of offers the owner turned down (the photo check gives its own).
+OWNER_REJECTED = "you: not like the photo"
+
+
 class Match(StrEnum):
     """How a found product relates to the piece in the photo."""
 
@@ -383,6 +387,8 @@ class Product(SQLModel, table=True):
     lowest_price: float | None = None  # lowest price ever seen
     highest_price: float | None = None  # highest price ever seen
     tracked: bool = True
+    # Price checks stopped because the piece was bought (undoing that resumes them).
+    paused_by_purchase: bool = False
     piece_id: int | None = Field(
         default=None, foreign_key="inspirationpiece.id", index=True, ondelete="SET NULL"
     )
@@ -421,9 +427,7 @@ class Product(SQLModel, table=True):
     @property
     def buyable(self) -> bool:
         """Priced in the configured currency, for the owner's section, not out of their size."""
-        return (
-            self.local_price is not None and self.in_my_size is not False and not self.wrong_gender
-        )
+        return bool(self.local_price and self.in_my_size is not False and not self.wrong_gender)
 
     @property
     def unit_price(self) -> float | None:
@@ -468,10 +472,16 @@ class Product(SQLModel, table=True):
         return round(100 * (1 - self.price / reference))
 
     @property
+    def readings(self) -> list["PricePoint"]:
+        """Price history comparable with the current price: a shop may answer in another
+        currency than before, and a price of 0 is a misread page."""
+        return [p for p in self.history if p.price > 0 and p.currency in ("", self.currency)]
+
+    @property
     def own_low_30d(self) -> float | None:
         """Lowest price this app read from the shop page in the 30 days before the latest
         page read. Prices reported by an AI search are not evidence and do not count."""
-        read = [p for p in self.history if p.verified]
+        read = [p for p in self.readings if p.verified]
         if len(read) < 2:
             return None
         since = read[-1].checked_at - timedelta(days=30)
@@ -515,7 +525,7 @@ class Product(SQLModel, table=True):
 
     def sparkline(self, width: int = 300, height: int = 80) -> str:
         """SVG polyline points for the price history ("" with fewer than two points)."""
-        prices = [point.price for point in self.history]
+        prices = [point.price for point in self.readings]
         if len(prices) < 2:
             return ""
         low, span = min(prices), (max(prices) - min(prices)) or 1

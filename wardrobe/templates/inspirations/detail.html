@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, select, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, product_price, size_badge, decision_buttons %}
+{% from "_macros.html" import photo, select, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, decision_buttons %}
 {% block title %}{{ inspiration.title or 'Look' }}{% endblock %}
 {% macro piece_fields(p) %}
   <label>Name <input name="name" required value="{{ p.name if p else '' }}"></label>
@@ -38,7 +38,7 @@
     {% endif %}
 
     {% if total %}
-    {% set approx = '≈ ' if total.approximate else '' %}{% set plus = ' + shipment' if total.plus_shipping else '' %}
+    {% set approx = '≈ ' if total.approximate else '' %}{% set plus = ' + delivery' if total.plus_shipping else '' %}
     <div class="totals">
       <div class="stat stat-original"><span class="label">The original look</span><strong>{% if total.originals_found %}{{ approx }}{{ money(total.originals, total.currency) }}{% else %}—{% endif %}</strong><span class="hint">originals found for {{ total.originals_found }} of {{ total.pieces }} pieces{{ plus }}</span></div>
       <div class="stat"><span class="label">With alternatives, cheapest</span><strong>{{ approx }}{{ money(total.cheapest, total.currency) }}</strong><span class="hint">lookalikes and second-hand, not the originals{{ plus }}</span></div>
@@ -50,16 +50,7 @@
     <section class="look-summary" aria-label="Best buy per piece">
       <h2 class="section-label">Best buy per piece</h2>
       <ul>
-        {% for piece, matches in pieces %}{% set best = best_offer(piece) %}
-        <li class="decision-{{ piece.base.decision.value or 'none' }}">
-          <a class="summary-name" href="#piece-{{ piece.id }}">{{ piece.name }}</a>
-          {% if best %}
-          <a class="summary-offer" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" title="{{ best.title }}"><span class="price">{{ product_price(best) }}</span> <span class="muted small">{{ best.shop }} ↗</span></a>
-          {{ size_badge(best) }}
-          {% elif piece.searched %}<span class="muted small">no offer to buy</span>
-          {% else %}<span class="badge unsearched">not searched</span>{% endif %}
-          {{ decision_buttons(piece) }}
-        </li>
+        {% for piece, matches in pieces %}{% include "inspirations/_summary_row.html" %}
         {% endfor %}
       </ul>
     </section>
@@ -107,7 +98,7 @@
             {% if original %}
             <span class="label">original from</span>
             <span class="price">{{ '≈ ' if original.converted }}{{ money(original.local_total, settings().currency) }}</span>
-            <span class="hint">{{ 'incl. delivery' if original.shipping_cost else ('free delivery' if original.shipping_cost == 0 else '+ shipment') }} · <a href="{{ original.url }}" target="_blank" rel="noopener noreferrer">{{ original.shop }} ↗</a></span>
+            <span class="hint">{{ 'incl. delivery' if original.shipping_cost else ('free delivery' if original.shipping_cost == 0 else '+ delivery') }} · <a href="{{ original.url }}" target="_blank" rel="noopener noreferrer">{{ original.shop }} ↗</a></span>
             {% elif alt_cheapest %}
             <span class="label">original not found</span>
             <span class="price muted-price">{{ '≈ ' if alt_cheapest.converted }}{{ money(alt_cheapest.local_total, settings().currency) }}</span>
@@ -141,10 +132,10 @@
         {% endif %}
         {% if piece.photo_rejected %}
         <details class="rejected">
-          <summary>Turned down by the photo check ({{ piece.photo_rejected|length }})</summary>
+          <summary>Turned down: not like the photo ({{ piece.photo_rejected|length }})</summary>
           <ul class="rejected-list">
             {% for p in piece.photo_rejected %}
-            <li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }}</a> <span class="muted">· {{ p.shop }} — {{ p.photo_rejection }}</span>
+            <li class="offer-wrap" data-product="{{ p.id }}"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }}</a> <span class="muted">· {{ p.shop }} — {{ p.photo_rejection }}</span>
               <form method="post" action="/shopping/products/{{ p.id }}/restore"><button class="ghost small">Show it anyway</button></form></li>
             {% endfor %}
           </ul>

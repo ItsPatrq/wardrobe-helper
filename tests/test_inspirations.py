@@ -306,11 +306,11 @@ def test_shop_all_pending_looks(client, session, monkeypatch):
     from wardrobe.inspirations import add_inspiration
 
     ids = [add_inspiration(session, "inspirations/x.jpg", "post").id for _ in range(2)]
-    assert "Find offers for all" not in client.get("/inspirations").text  # AI off
+    assert "shop-all" not in client.get("/inspirations").text  # AI off
     monkeypatch.setattr(ai, "get_ai", lambda: FakeAI(error=AIError("boom")))
     monkeypatch.setenv("WARDROBE_AI_PROVIDER", "anthropic")
     config.get_settings.cache_clear()
-    assert "2 looks not searched yet" in client.get("/inspirations").text
+    assert "2 looks with pieces not searched yet" in client.get("/inspirations").text
     client.post("/inspirations/shop-all", data={"source": "post"})
     session.expire_all()
     assert [session.get(Inspiration, i).status for i in ids] == ["failed", "failed"]
@@ -391,7 +391,7 @@ def test_known_delivery_is_added_and_unknown_is_flagged(client, session, ai_on):
     total = look_total(session.get(Inspiration, insp.id))
     assert (total.originals, total.approximate, total.plus_shipping) == (80.0, True, True)
     page = client.get(f"/inspirations/{insp.id}").text
-    assert "≈ 80 PLN" in page and "+ shipment" in page and "free delivery" in page
+    assert "≈ 80.00 PLN" in page and "+ delivery?" in page and "free delivery" in page
     assert "+ 21.99 PLN delivery" in page
 
 

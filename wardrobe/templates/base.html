@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Wardrobe Helper{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v={{ asset_version() }}">
-  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <script src="{{ url_for('static', path='htmx-2.0.4.min.js') }}" defer></script>
+  <script src="{{ url_for('static', path='app.js') }}?v={{ asset_version() }}" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -31,7 +32,7 @@
       {% set running = active_searches() %}
       <a class="searches-link{{ ' busy' if running }}{{ ' active' if request.url.path.startswith('/searches') }}" href="/searches" title="Running searches">{% if running %}<span class="spinner"></span>{{ running }} running{% else %}Searches{% endif %}</a>
       {% for u in plan_usage() %}
-      <a class="plan" href="/searches" title="Claude plan: {{ u.percent }}% of the {{ 'current 5-hour window' if u.name == '5 h' else 'weekly limit' }} used{% if u.resets %}, resets in {{ u.resets }}{% endif %}"><span class="plan-name">{{ u.name }}</span><span class="meter"><span style="width: {{ u.percent }}%"></span></span><span class="plan-value">{{ u.percent }}%</span></a>
+      <a class="plan" href="/searches" title="{% if u.over %}The {{ '5-hour window' if u.name == '5 h' else 'weekly limit' }} was reset since the last search{% else %}Claude plan: {{ u.percent }}% of the {{ 'current 5-hour window' if u.name == '5 h' else 'weekly limit' }} used{% if u.resets %}, resets in {{ u.resets }}{% endif %}{% endif %}"><span class="plan-name">{{ u.name }}</span><span class="meter"><span style="width: {{ u.percent }}%"></span></span><span class="plan-value">{{ u.percent }}%</span></a>
       {% endfor %}
     </div>
   </header>
@@ -39,5 +40,6 @@
   <main class="container">
     {% block content %}{% endblock %}
   </main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

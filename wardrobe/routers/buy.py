@@ -7,10 +7,29 @@ from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe import jobs, look
-from wardrobe.bought import mark_bought
-from wardrobe.buying import DECISION_FILTERS, buy_rows, grouped, total, unfound
+from wardrobe.bought import decide
+from wardrobe.buying import (
+    DECISION_FILTERS,
+    best_offer,
+    buy_rows,
+    grouped,
+    row_of,
+    shown_in,
+    summary,
+    unfound,
+)
+from wardrobe.config import get_settings
 from wardrobe.models import Decision, InspirationPiece
-from wardrobe.web import SessionDep, back_to, get_or_404, redirect, templates
+from wardrobe.web import (
+    SessionDep,
+    back_to,
+    event,
+    format_money,
+    from_htmx,
+    get_or_404,
+    redirect,
+    templates,
+)
 
 router = APIRouter(prefix="/buy", tags=["buy"])
 
@@ -24,11 +43,12 @@ def buy_list(
     size: bool = False,
 ):
     rows = buy_rows(session)
-    wanted = DECISION_FILTERS.get(show, DECISION_FILTERS["open"])
-    shown = [row for row in rows if row.decision in wanted and row.offers]
+    show = show if show in DECISION_FILTERS else "open"
+    shown = shown_in(rows, show)
     if size:
         shown = [row for row in shown if row.best and row.best.in_my_size]
-    want = [row for row in rows if row.decision == Decision.WANT]
+    if show == "want":  # what can be ordered right now comes first
+        shown.sort(key=lambda row: not row.ready)
     return templates.TemplateResponse(
         request,
         "buy/list.html",
@@ -37,31 +57,67 @@ def buy_list(
             "group": group,
             "show": show,
             "size": size,
-            "shown": len(shown),
-            "total_shown": total(shown),
-            "total_want": total(want),
-            "counts": {
-                name: sum(r.decision in kinds for r in rows)
-                for name, kinds in DECISION_FILTERS.items()
-            },
-            "unfound_count": len(unfound(rows)),
+            "summary": summary(rows),
         },
     )
 
 
+@router.get("/pieces/{piece_id}/row")
+def buy_row(request: Request, session: SessionDep, piece_id: int):
+    """One row, fetched again after an offer of the piece was turned down or restored."""
+    row = row_of(session, get_or_404(session, InspirationPiece, piece_id))
+    return templates.TemplateResponse(request, "buy/_row.html", {"row": row})
+
+
+DECIDED = {
+    Decision.WANT: "On your buy list",
+    Decision.BOUGHT: "Marked as bought",
+    Decision.SKIP: "Skipped",
+    Decision.NONE: "Back to undecided",
+}
+
+
+def decision_event(request: Request, session, piece: InspirationPiece, was: Decision):
+    """Tell the page what changed: it updates in place and offers to undo."""
+    base = piece.base
+    detail = {
+        "piece": base.id,
+        "value": base.decision.value,
+        "text": f"{DECIDED[base.decision]}: {base.name}",
+        "undo": {"url": f"/buy/pieces/{base.id}/decision", "values": {"to": was.value or "none"}},
+    }
+    if base.decision == Decision.BOUGHT and not base.items:
+        best = best_offer(base)
+        source = f"product_id={best.id}" if best else f"piece_id={base.id}"
+        detail["link"] = {"label": "Add to wardrobe", "href": f"/wardrobe/new?{source}"}
+    if "/buy" in request.headers.get("hx-current-url", ""):
+        now = summary(buy_rows(session))
+        now["want_total"] = format_money(now["want_total"], get_settings().currency)
+        detail["summary"] = now
+    return event("decided", **detail)
+
+
 @router.post("/pieces/{piece_id}/decision")
-def decide(
-    request: Request, session: SessionDep, piece_id: int, decision: Annotated[Decision, Form()]
+def decide_piece(
+    request: Request,
+    session: SessionDep,
+    piece_id: int,
+    decision: Annotated[Decision, Form()] = Decision.NONE,
+    to: Annotated[str, Form()] = "",
 ):
-    """Put a piece on the buy list, mark it bought, skip it — or undo (same button)."""
+    """Want, bought or skip a piece; the chosen one again takes it back. ``to`` sets a
+    decision whatever it was before ("none" for undecided): that is what Undo sends."""
     piece = get_or_404(session, InspirationPiece, piece_id).base
-    piece.decision = Decision.NONE if piece.decision == decision else decision
-    if piece.decision == Decision.BOUGHT:
-        for product in piece.products:
-            mark_bought(product)
-            session.add(product)
+    was = piece.decision
+    if to:
+        chosen = Decision(to) if to in list(Decision) else Decision.NONE
+    else:
+        chosen = Decision.NONE if was == decision else decision
+    decide(piece, chosen)
     session.add(piece)
     session.commit()
+    if from_htmx(request):
+        return decision_event(request, session, piece, was)
     return redirect(back_to(request, "/buy"))
 
 

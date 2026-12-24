@@ -113,6 +113,8 @@ def add_missing_columns(engine: Engine) -> set[str]:
 
 def backfill(engine: Engine, added: set[str]) -> None:
     """Fill new columns of existing rows where their value can be worked out."""
+    if "product.paused_by_purchase" in added:  # same version: prices compared by currency
+        repair_prices(engine)
     if "pricepoint.verified" in added:
         # Only a product's first price can come from a search; later ones were page reads.
         with engine.begin() as connection:
@@ -122,6 +124,25 @@ def backfill(engine: Engine, added: set[str]) -> None:
                     "(SELECT MIN(id) FROM pricepoint GROUP BY product_id)"
                 )
             )
+
+
+def repair_prices(engine: Engine) -> None:
+    """Undo two kinds of misreading in stored prices: a price of 0 (back to the last real
+    one), and lowest/highest prices mixing currencies (recomputed from the history)."""
+    same = "FROM pricepoint h WHERE h.product_id = product.id AND h.price > 0"
+    last = f"{same} ORDER BY h.id DESC LIMIT 1"
+    with engine.begin() as connection:
+        here = f"{same} AND h.currency IN ('', product.currency)"
+        for statement in (
+            f"UPDATE product SET verified = 0, "
+            f"currency = COALESCE((SELECT h.currency {last}), currency), "
+            f"price = (SELECT h.price {last}) WHERE price <= 0",
+            f"UPDATE product SET "
+            f"lowest_price = (SELECT MIN(h.price) {here}), "
+            f"highest_price = (SELECT MAX(h.price) {here}) "
+            f"WHERE EXISTS (SELECT 1 {here})",
+        ):
+            connection.execute(text(statement))
 
 
 @contextmanager

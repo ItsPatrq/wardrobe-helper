@@ -12,7 +12,7 @@
     <div><button>Suggest</button></div>
   </form>
   {% if ai_enabled() %}
-  <form class="card stack" method="post" action="/outfits/suggest/ai">
+  <form class="card stack" method="post" action="/outfits/suggest/ai" data-busy="Looking through your wardrobe…">
     <strong>Ask the AI stylist</strong>
     <label>What for? <input name="wish" value="{{ wish or '' }}" placeholder="date night in a warm bar, office Friday…"></label>
     <div><button>Ask</button> <span class="muted">uses your wardrobe and inspirations</span></div>

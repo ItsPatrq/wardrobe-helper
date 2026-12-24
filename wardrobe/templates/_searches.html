@@ -6,8 +6,8 @@
   {% for job in running %}
   <li class="job{{ ' paused' if job.paused }}">
     <span class="spinner"></span>
-    <div><a href="{{ job.href }}"><strong>{{ job.title }}</strong></a><span class="muted small"> · {{ job.kind }}{% if job.external %} · started outside the web app{% endif %}</span><br><span class="small">{{ job.stage }} · {{ job.seconds|duration }}{% set used = usage_since(job.limits_at_start) %}{% if used.get('five_hour') %} · ≈ {{ '%.0f'|format(used.five_hour) }}% of 5 h so far{% endif %}</span></div>
-    <form method="post" action="/searches/{{ job.id }}/cancel"><button class="secondary small">Cancel</button></form>
+    <div><a href="{{ job.href }}"><strong>{{ job.title }}</strong></a><span class="muted small"> · {{ job.kind }}{% if job.external %} · started outside the web app{% endif %}</span><br><span class="small">{{ 'cancelling…' if job.cancelled else job.stage }} · {{ job.seconds|duration }}{% set used = usage_since(job.limits_at_start) %}{% if used.get('five_hour') %} · ≈ {{ '%.0f'|format(used.five_hour) }}% of 5 h so far{% endif %}</span></div>
+    {% if not job.cancelled %}<form method="post" action="/searches/{{ job.id }}/cancel" hx-post="/searches/{{ job.id }}/cancel" hx-target="#search-list"><button class="secondary small">Cancel</button></form>{% endif %}
   </li>
   {% endfor %}
 </ul>
