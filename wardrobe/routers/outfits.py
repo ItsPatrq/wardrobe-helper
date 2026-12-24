@@ -90,12 +90,14 @@ def suggestions(
     season = season or current_season()
     wanted = None if season == Season.ALL else season
     items = owned_items(session)
-    ideas = suggest(items, formality or None, wanted, IDEAS, skip)
+    wearing = worn_today(session)
+    worn = wearing.items if wearing else ()
+    ideas = suggest(items, formality or None, wanted, IDEAS, skip, worn)
     return templates.TemplateResponse(
         request,
         "outfits/suggest.html",
         {"mode": "rules", "suggestions": ideas, "formality": formality, "season": season,
-         "styles": styles(items, wanted), "wearing": worn_today(session),
+         "styles": styles(items, wanted), "wearing": wearing,
          "skip": skip, "next_skip": skip + IDEAS if len(ideas) == IDEAS else 0},
     )  # fmt: skip
 

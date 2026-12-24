@@ -53,7 +53,7 @@ def test_dashboard_counts(client, session):
     session.add(Item(name="Unworn shirt", category=Category.TOP))
     session.commit()
     page = client.get("/").text
-    assert "1 thing you own" in page and "Unworn shirt" in page
+    assert "Outfits from your 1 item<" in page and "Start here" in page
 
 
 def test_enum_column_defaults_use_member_names():

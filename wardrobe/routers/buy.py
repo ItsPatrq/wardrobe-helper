@@ -24,7 +24,7 @@ from wardrobe.buying import (
     unfound,
 )
 from wardrobe.config import get_settings
-from wardrobe.models import Category, Decision, Inspiration, InspirationPiece
+from wardrobe.models import WORKING, Category, Decision, Inspiration, InspirationPiece
 from wardrobe.web import (
     SessionDep,
     back_to,
@@ -49,6 +49,7 @@ def buy_list(
     group: str = "",
     show: str = "open",
     size: bool = False,
+    deal: bool = False,
     after: int | None = None,
     upto: int | None = None,
 ):
@@ -63,22 +64,26 @@ def buy_list(
     show = show if show in DECISION_FILTERS else "open"
     if show == "want":
         group = group if group in GROUPS else "shop"
+        wanted = shown_in(rows, show, deal=deal)
         return templates.TemplateResponse(
             request,
             "buy/list.html",
             {
-                "groups": grouped(shown_in(rows, show), group),
+                "groups": grouped(wanted, group),
                 "group": group,
                 "show": show,
                 "size": False,
+                "deal": deal,
+                "deals": len(shown_in(rows, show, deal=True)),
                 "total": total,
-                "summary": summary(rows),
+                "summary": summary(rows, deal=deal),
+                "nothing": nothing_yet(session, rows),
             },
         )
     group = group if group in ("look", "category") else "look"
     in_order = [row for _, members in grouped(rows, group) for row in members]
     places = {row.piece.id: n for n, row in enumerate(in_order, 1)}
-    left = shown_in(in_order[places.get(after, 0) :], show, size)
+    left = shown_in(in_order[places.get(after, 0) :], show, size, deal)
     until = places.get(upto, 0)
     # Some rows more, so that the piece is not stuck at the bottom of the screen.
     count = max(PAGE_ROWS, sum(places[row.piece.id] <= until for row in left) + 10)
@@ -88,12 +93,32 @@ def buy_list(
         "group": group,
         "show": show,
         "size": size,
+        "deal": deal,
     }
     if after and from_htmx(request):
         return templates.TemplateResponse(request, "buy/_groups.html", context)
     return templates.TemplateResponse(
-        request, "buy/list.html", context | {"summary": summary(rows, size)}
+        request,
+        "buy/list.html",
+        context
+        | {
+            "summary": summary(rows, size, deal),
+            "deals": len(shown_in(rows, show, size, True)),
+            "nothing": nothing_yet(session, rows),
+        },
     )
+
+
+def nothing_yet(session, rows) -> dict | None:
+    """What to say before there was anything to decide on: no look, one still being
+    searched, or none with an offer. None once there was."""
+    if any(row.best or row.decision != Decision.NONE for row in rows):
+        return None
+    looks = select(Inspiration).order_by(col(Inspiration.id).desc())
+    return {
+        "working": session.exec(looks.where(col(Inspiration.status).in_(WORKING))).first(),
+        "looks": session.exec(looks).first(),
+    }
 
 
 @router.get("/pieces/{piece_id}/row")
@@ -105,7 +130,7 @@ def buy_row(request: Request, session: SessionDep, piece_id: int, shopping: bool
 
 
 DECIDED = {
-    Decision.WANT: "On your buy list",
+    Decision.WANT: "Wanted",
     Decision.BOUGHT: "Marked as bought",
     Decision.SKIP: "Skipped",
     Decision.NONE: "Back to undecided",
@@ -115,10 +140,13 @@ DECIDED = {
 def decided_event(request: Request, session, piece: InspirationPiece, was: Decision):
     """Tell the page what changed: it updates in place and offers to undo."""
     base = piece.base
+    text = DECIDED[base.decision]
+    if was == Decision.WANT and base.decision == Decision.SKIP:
+        text = "Taken off your list"
     detail = {
         "piece": base.id,
         "value": base.decision.value,
-        "text": f"{DECIDED[base.decision]}: {base.name}",
+        "text": f"{text}: {base.name}",
         "undo": {"url": f"/buy/pieces/{base.id}/decision", "values": {"to": was.value or "none"}},
     }
     if base.decision == Decision.BOUGHT and not base.items:
@@ -127,7 +155,8 @@ def decided_event(request: Request, session, piece: InspirationPiece, was: Decis
         detail["link"] = {"label": "Add to wardrobe", "href": f"/wardrobe/new?{source}"}
     page = urlparse(request.headers.get("hx-current-url", ""))
     if page.path == "/buy":
-        now = summary(buy_rows(session), size="size" in parse_qs(page.query))
+        asked = parse_qs(page.query)
+        now = summary(buy_rows(session), "size" in asked, "deal" in asked)
         now["want_total"] = format_money(now["want_total"], get_settings().currency)
         detail["summary"] = now
     return event("decided", **detail)
@@ -196,13 +225,14 @@ def decide_mode(
     size: bool = False,
     max_price: Annotated[str, Query(alias="max")] = "",
     look_id: Annotated[int | None, Query(alias="look")] = None,
+    deal: bool = False,
 ):
     rows = buy_rows(session)
     digits = max_price.strip()
     limit = float(digits) if digits.isdigit() else None
-    queue = to_decide(rows, category, size, limit, look_id)
+    queue = to_decide(rows, category, size, limit, look_id, deal)
     every = to_decide(rows, look=look_id)
-    counts = Counter(row.piece.category for row in to_decide(rows, "", size, limit, look_id))
+    counts = Counter(row.piece.category for row in to_decide(rows, "", size, limit, look_id, deal))
     return templates.TemplateResponse(
         request,
         "buy/decide.html",
@@ -213,6 +243,8 @@ def decide_mode(
             "category_counts": [(c, counts[c]) for c in Category if counts[c] or c == category],
             "category": category,
             "size": size,
+            "deal": deal,
+            "nothing": nothing_yet(session, rows),
             "max_price": digits if limit is not None else "",
             "look": session.get(Inspiration, look_id) if look_id else None,
         },

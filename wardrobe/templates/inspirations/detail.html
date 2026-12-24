@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, decision_buttons, offer_image, piece_image, product_price, size_badge, best_buy, turned_down, coverage, piece_fields %}
+{% from "_macros.html" import photo, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, decision_buttons, offer_image, follow_offer, piece_image, product_price, size_badge, best_buy, turned_down, coverage, piece_fields %}
 {% block title %}{{ inspiration.title or 'Look' }}{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
@@ -31,19 +31,29 @@
     <p class="banner">{{ inspiration.status_detail if inspiration.status_detail.startswith('Cancelled') else 'Some searches failed: ' ~ inspiration.status_detail }}</p>
     {% endif %}
 
+    {% if not sizes_known() %}<p class="banner spread">Your size is not set, so offers cannot be matched to it. <a class="button small" href="/profile">Set sizes</a></p>{% endif %}
     {% if pieces %}
-    <section class="look-summary" id="look-answer" data-refresh-offers aria-label="Best buy per piece">
-      <div class="look-summary-head">
+    <section class="look-summary" aria-label="Best buy per piece">
+      <div class="look-summary-head" id="look-head" data-refresh-head>
         <h2>Best buy per piece</h2>
         {% if undecided %}<a class="button small" href="/buy/decide?look={{ inspiration.id }}">Decide {{ 'this one' if undecided == 1 else 'these %d'|format(undecided) }}</a>{% endif %}
       </div>
       {% if total %}
       {% set approx = '≈ ' if total.approximate else '' %}
-      <p class="look-total"><span><strong class="price">{{ approx }}{{ money(total.best, total.currency) }}</strong> for {{ 'all %d'|format(total.pieces) if total.priced_pieces == total.pieces else '%d of %d'|format(total.priced_pieces, total.pieces) }} pieces{{ ' + delivery' if total.plus_shipping }}</span>
+      <p class="look-total" id="look-total" data-refresh-offers><span><strong class="price">{{ approx }}{{ money(total.best, total.currency) }}</strong> for {{ 'all %d'|format(total.pieces) if total.priced_pieces == total.pieces else '%d of %d'|format(total.priced_pieces, total.pieces) }} pieces{{ ' + delivery' if total.plus_shipping }}</span>
         {% if total.originals_found %}<span class="original-total"><strong>{{ approx }}{{ money(total.originals, total.currency) }}</strong> for the originals ({{ total.originals_found }} of {{ total.pieces }} found)</span>{% else %}<span class="muted">no original found</span>{% endif %}</p>
       {% endif %}
-      <ul>{% for piece, matches in pieces %}{% include "inspirations/_summary_row.html" %}{% endfor %}</ul>
+      <div class="offer-filters chips" role="group" aria-label="Filter offers">
+        <span class="muted small">Show offers:</span>
+        <button type="button" class="chip" data-filter="size" aria-pressed="false">My size only</button>
+        <button type="button" class="chip" data-filter="verified" aria-pressed="false">Price checked</button>
+        <button type="button" class="chip" data-filter="deal" aria-pressed="false">Real deals</button>
+        <button type="button" class="chip" data-filter="second-hand" aria-pressed="false">Second-hand</button>
+      </div>
+      <ul class="pieces">{% for piece, matches in pieces %}{% include "inspirations/_piece.html" %}{% endfor %}</ul>
     </section>
+    {% else %}
+    <p class="muted">No pieces yet.{% if not ai_enabled() %} Enable an AI provider to detect them automatically, or add them by hand.{% elif working %} They will appear here in a moment.{% endif %}</p>
     {% endif %}
 
     <details class="about"{% if not pieces %} open{% endif %}>
@@ -66,27 +76,8 @@
       {% endif %}
       {% if pieces and wardrobe_count() %}<form method="post" action="/outfits/from-inspiration/{{ inspiration.id }}"><button class="secondary">Recreate with my clothes</button></form>{% endif %}
       <span class="spacer"></span>
-      <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this look?')"><button class="ghost danger small">Delete look</button></form>
+      <form method="post" action="/inspirations/{{ inspiration.id }}/delete" onsubmit="return confirm('Delete this look with its pieces and offers? This cannot be undone.')"><button class="ghost danger small">Delete look</button></form>
     </div>
-    {% if pieces %}
-    <div class="offer-filters chips" role="group" aria-label="Filter offers">
-      <span class="muted small">Show offers:</span>
-      <button type="button" class="chip" data-filter="size" aria-pressed="false">My size only</button>
-      <button type="button" class="chip" data-filter="verified" aria-pressed="false">Price checked</button>
-      <button type="button" class="chip" data-filter="deal" aria-pressed="false">Real deals</button>
-      <button type="button" class="chip" data-filter="second-hand" aria-pressed="false">Second-hand</button>
-      <span class="spacer"></span>
-      <label class="check small"><input type="checkbox" id="show-alternatives"> Open all alternatives</label>
-    </div>
-    {% endif %}
-
-    <div class="pieces">
-      {% for piece, matches in pieces %}{% include "inspirations/_piece.html" %}
-      {% else %}
-      <p class="muted">No pieces yet.{% if not ai_enabled() %} Enable an AI provider to detect them automatically, or add them by hand.{% elif working %} They will appear here in a moment.{% endif %}</p>
-      {% endfor %}
-    </div>
-
     <details class="card add-piece">
       <summary>Add a piece by hand</summary>
       <form class="stack" method="post" action="/inspirations/{{ inspiration.id }}/pieces">

@@ -20,6 +20,7 @@ from wardrobe.models import (
     Item,
     Listing,
     ListingStatus,
+    LookStatus,
     Match,
     Outfit,
     PricePoint,
@@ -54,7 +55,7 @@ def test_a_decision_answers_htmx_with_what_changed_and_how_to_undo_it(client, se
     done = event_of(client.post(url, data={"to": "bought"}, headers=on_buy))
     assert done["value"] == "bought" and "White tee" in done["text"]
     assert done["link"]["href"].startswith("/wardrobe/new?product_id=")
-    assert done["summary"]["counts"] == {"open": 0, "want": 0, "bought": 1, "skip": 0, "all": 1}
+    assert done["summary"]["counts"] == {"open": 0, "want": 0, "bought": 1, "skip": 0}
 
     event_of(client.post(done["undo"]["url"], data=done["undo"]["values"], headers=HTMX))
     session.expire_all()
@@ -310,7 +311,7 @@ def test_home_says_what_to_do_next(client, session, ai_on):
     pieces = add_pieces(session, 2)
     client.post(f"/buy/pieces/{pieces[0].id}/decision", data={"to": "want"})
     page = client.get("/").text
-    assert "1 piece to decide" in page and "1 wanted" in page and "Add what you own" in page
+    assert "1 piece to decide" in page and "1 wanted" in page and "Add a few things you own" in page
 
 
 def test_a_small_piece_is_cut_out_with_its_surroundings():
@@ -522,3 +523,73 @@ def test_implausible_measurements_are_not_saved(client, session):
     assert "Saved, except Chest" in page
     profile = session.get(BodyProfile, 1)
     assert (profile.chest_cm, profile.foot_length_cm) == (None, 28)
+
+
+# ---- Round 5 ----
+
+
+def test_an_empty_app_says_what_to_do_first(client, session, ai_on):
+    page = client.get("/").text
+    assert (
+        "Start here" in page
+        and "Set sizes" in page
+        and page.count('action="/inspirations/import"') == 1
+    )
+    for url in ("/buy", "/buy?show=want", "/buy/decide"):
+        page = client.get(url).text
+        assert "No pieces yet." in page and "Everything is decided" not in page
+    assert "Nothing is missing." in client.get("/buy/unfound").text
+    assert "Add clothes first" in client.get("/selling").text
+    look = add_look(session)
+    look.status = LookStatus.SHOPPING
+    session.commit()
+    assert "Your look is being searched" in client.get("/buy").text
+    assert "Your size is not set" in client.get(f"/inspirations/{look.id}").text
+    client.post("/profile", data={"size_general": "S"})
+    assert "Your size is not set" not in client.get(f"/inspirations/{look.id}").text
+    assert "What next?" in client.get("/").text
+
+
+def test_a_look_has_one_decision_per_piece_and_old_piece_links_open_it(client, session, ai_on):
+    pieces = add_pieces(session, 3)
+    look = pieces[0].inspiration_id
+    page = client.get(f"/inspirations/{look}").text
+    assert page.count('class="decisions"') == 3 and page.count('<details class="piece"') == 3
+    old = client.get(f"/shopping/pieces/{pieces[1].id}", follow_redirects=False)
+    assert old.headers["location"] == f"/inspirations/{look}#piece-{pieces[1].id}"
+    data = {
+        "url": "https://a.pl/1",
+        "piece_id": pieces[0].id,
+        "back": f"/inspirations/{look}#piece-1",
+    }
+    again = client.post("/shopping/products", data=data, follow_redirects=False)
+    assert again.headers["location"].endswith("follow+that+offer#piece-1")
+
+
+def test_real_deals_can_be_decided_on(client, session, ai_on):
+    pieces = add_pieces(session, 3)
+    deal = pieces[1].products[0]
+    deal.lowest_30d, deal.regular_price, deal.in_my_size = deal.price * 2, deal.price * 2, True
+    session.commit()
+    page = client.get("/buy?deal=1").text
+    assert page.count('class="buy-row"') == 1 and 'href="/buy/decide?deal=1"' in page
+    assert f'data-queue="[{pieces[1].id}]"' in client.get("/buy/decide?deal=1").text
+    assert "/buy?deal=1" in client.get("/").text
+
+
+def test_shops_with_one_piece_share_a_heading(session, ai_on):
+    pieces = add_pieces(session, 5)
+    for piece, shop in zip(pieces, ("Ceneo", "ceneo.pl", "OLX", "Zara", "8a.pl"), strict=True):
+        piece.products[0].shop = shop
+    session.commit()
+    groups = grouped(buy_rows(session), "shop")
+    assert [(shop, len(rows)) for shop, rows in groups] == [("Ceneo", 2), ("Other shops", 3)]
+
+
+def test_the_outfit_worn_today_is_no_idea_any_more(client, session):
+    kinds = (Category.TOP, Category.BOTTOM, Category.SHOES)
+    session.add_all(Item(name=f"My {c.value}", category=c) for c in kinds)
+    session.commit()
+    client.post("/outfits", data={"item_id": [1, 2, 3], "wear": "1"})
+    page = client.get("/outfits/suggest").text
+    assert "That is your only complete outfit" in page and "Wear this today" not in page

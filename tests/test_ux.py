@@ -323,8 +323,13 @@ def test_look_page_summary_and_empty_wardrobe(client, session, ai_on):
 
 def test_navigation_groups_and_onboarding(client):
     page = client.get("/").text
-    assert "Your wardrobe is empty" in page
-    assert ">Buy list</a>" in page and "nav-more" in page and "add clothes first" in page
+    assert "Start here" in page and "Set your sizes" in page and "Add a look you like" in page
+    assert (
+        ">Buy list</a>" in page
+        and ">Outfits</a>" in page
+        and "nav-more" in page
+        and "add clothes first" in page
+    )
 
 
 def test_ai_off_banner_and_disabled_search_buttons(client, session):

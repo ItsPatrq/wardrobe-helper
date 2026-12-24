@@ -160,7 +160,6 @@ def test_upload_analyses_with_ai(client, session, fake_ai):
     alternatives_at = page.index("Alternatives, not the original (2)")
     assert alternatives_at > page.index("Cheapest original")
     assert page.index("Best buy</span>") > alternatives_at
-    assert 'class="alternatives">' in page  # collapsed: an original exists
     assert "original 139.00 PLN" in page  # named beside the best buy
     assert "Pants" not in page and "Original not identified" in page  # sweatpants: no original
     assert "Plain, no logo" in page and "19.99 PLN" in page
@@ -213,7 +212,7 @@ def test_shop_again_and_totals(client, session, fake_ai):
     )  # only the cap has one
     assert "for all 2 pieces" in page and "118.99 PLN" in page  # 19.99 + 99
     assert "originals <span" in client.get("/inspirations").text
-    assert '<details class="alternatives" open>' in page  # sweatpants: no original
+    assert '<div class="alternatives">' in page  # sweatpants: no original
 
 
 def test_carousel_import_lists_the_post(client, session, monkeypatch):

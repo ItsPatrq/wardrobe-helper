@@ -10,7 +10,6 @@ from sqlmodel import col, select
 from wardrobe import ai as ai_module
 from wardrobe import look
 from wardrobe.buying import best_offer, blocked_shops, shop_label
-from wardrobe.catalogue import current_deals
 from wardrobe.config import get_settings
 from wardrobe.models import (
     OWNER_GONE,
@@ -101,7 +100,6 @@ def overview(
     pages = max(1, -(-len(chosen) // PAGE_SIZE))
     page = min(page, pages)
     filtered = any(v for k, v in filters.items()) or sort != "newest"
-    deals = [] if filtered or page > 1 else current_deals(session)
     looks = {p.piece.inspiration_id for p in products if p.piece}
     params = {k: v for k, v in request.query_params.items() if k != "page"}
     return templates.TemplateResponse(
@@ -116,7 +114,6 @@ def overview(
             "filters": filters,
             "sort": sort,
             "filtered": filtered,
-            "deals": deals,
             "shops": sorted({p.shop for p in products if p.shop}),
             "looks": sorted(
                 session.exec(select(Inspiration).where(col(Inspiration.id).in_(looks))),
@@ -135,19 +132,14 @@ def refresh_everything(session: SessionDep):
     return redirect("/shopping")
 
 
+def piece_url(piece: InspirationPiece) -> str:
+    return f"/inspirations/{piece.inspiration_id}#piece-{piece.id}"
+
+
 @router.get("/pieces/{piece_id}")
-def piece_shopping(request: Request, session: SessionDep, piece_id: int, error: str = ""):
-    piece = get_or_404(session, InspirationPiece, piece_id)
-    products = piece.offers()  # cheapest first
-    return templates.TemplateResponse(
-        request,
-        "shopping/piece.html",
-        {
-            "piece": piece,
-            "products": products,
-            "error": error,
-        },
-    )
+def piece_shopping(session: SessionDep, piece_id: int):
+    """Older links: a piece's offers are on the page of its look."""
+    return redirect(piece_url(get_or_404(session, InspirationPiece, piece_id)))
 
 
 def start_search(
@@ -155,10 +147,10 @@ def start_search(
 ):
     """Run a piece's search in the background and go back to where the button was."""
     if not ai_module.ai_enabled():
-        return redirect(back_to(request, f"/shopping/pieces/{piece.id}"), ai_module.NOT_CONFIGURED)
+        return redirect(piece_url(piece), ai_module.NOT_CONFIGURED)
     if job := look.start_piece_search(piece, kind, mode):
         background.add_task(look.search_piece, job.id, piece.id, kind, mode)
-    return redirect(back_to(request, f"/inspirations/{piece.inspiration_id}"))
+    return redirect(piece_url(piece))
 
 
 @router.post("/pieces/{piece_id}/lookalikes")
@@ -200,12 +192,12 @@ def add_product(
     in_my_size: Annotated[str, Form()] = "",
     shipping: Annotated[float | None, Form(ge=0)] = None,
 ):
-    """Track a product page. ``title``/``price`` are used when the shop blocks reading it
+    """Follow an offer found by hand. ``title``/``price`` are used when the shop blocks reading it
     (Allegro, Amazon and others): the price is recorded as entered by hand."""
     url = url.strip()
     duplicate = select(Product.id).where(Product.url == url, Product.piece_id == piece_id)
     if session.exec(duplicate).first():
-        return redirect(back, "That product is already tracked here")
+        return redirect(back, "You already follow that offer")
     product = Product(
         url=url,
         shop=shop_name(url),
@@ -256,9 +248,7 @@ def delete_product(session: SessionDep, product_id: int):
     piece = product.piece
     session.delete(product)
     session.commit()
-    return redirect(
-        f"/inspirations/{piece.inspiration_id}#piece-{piece.id}" if piece else "/shopping"
-    )
+    return redirect(piece_url(piece) if piece else "/shopping")
 
 
 def gone_text(product: Product) -> str:

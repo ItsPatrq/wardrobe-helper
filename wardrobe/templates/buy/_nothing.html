@@ -1,0 +1,6 @@
+{# Nothing to decide on yet: what is missing, and the one thing to do about it. #}
+<div class="card empty">
+  {% if nothing.working %}<p><strong>Your look is being searched.</strong> Its pieces land here to decide on.</p><a class="button" href="/inspirations/{{ nothing.working.id }}">See how far it is</a>
+  {% elif nothing.looks %}<p><strong>Nothing to decide on yet.</strong> No shop offer was found for the pieces of your looks so far.</p><a class="button" href="/inspirations/{{ nothing.looks.id }}">Open your latest look</a>
+  {% else %}<p><strong>No pieces yet.</strong> Add a look, and its pieces land here to decide on.</p><a class="button" href="/inspirations">Add a look</a>{% endif %}
+</div>

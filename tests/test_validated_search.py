@@ -138,7 +138,7 @@ def test_lookalikes_must_be_much_cheaper(client, session, piece, monkeypatch):
                                        checked_sources=["Allegro"]))  # fmt: skip
     monkeypatch.setattr(ai, "get_ai", lambda: fake)
     response = client.post(f"/shopping/pieces/{piece.id}/lookalikes", follow_redirects=False)
-    assert response.headers["location"] == f"/inspirations/{piece.inspiration_id}"
+    assert response.headers["location"] == f"/inspirations/{piece.inspiration_id}#piece-{piece.id}"
     assert "at most 64.50 PLN per item" in fake.calls[0]["instructions"]
     dupe = session.exec(select(Product).where(Product.url == "https://x.pl/dupe")).one()
     assert dupe.match == Match.BUDGET

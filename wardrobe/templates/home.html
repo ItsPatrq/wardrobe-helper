@@ -1,19 +1,30 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, product_card, money, wearing_now %}
-{% block content %}
-<h1>What next?</h1>
-<form class="card add-look" method="post" action="/inspirations/import" data-busy="Reading the post…">
+{% from "_macros.html" import product_card, money, wearing_now, suggestion_card %}
+{% macro add_look(title) %}
+<form class="add-look{{ ' card' if title }}" method="post" action="/inspirations/import" data-busy="Reading the post…">
   <input type="hidden" name="every_photo" value="true">
-  <label for="add-url">Add a look you like</label>
+  {% if title %}<label for="add-url">{{ title }}</label>{% endif %}
   <div class="add-line">
-    <input id="add-url" type="url" name="url" required placeholder="Paste an Instagram, Pinterest or shop link">
+    <input id="add-url" type="url" name="url" required placeholder="Paste an Instagram, Pinterest or shop link" aria-label="Link to a look">
     <button>{% if ai_enabled() %}Add &amp; find offers{% else %}Add{% endif %}</button>
   </div>
-  <a class="small" href="/inspirations">Upload a photo or see all looks</a>
+  <a class="small" href="/inspirations">Upload a photo{{ ' or see all looks' if look_count }}</a>
 </form>
-
-{% if wearing %}{{ wearing_now(wearing) }}{% endif %}
+{% endmacro %}
+{% block content %}
 {% set counts = summary.counts %}
+{% set starting = not look_count or not sizes_known() %}
+<h1>{{ 'Start here' if starting else 'What next?' }}</h1>
+<div class="home{{ ' home-two' if wearing or idea or deals }}">
+<div class="home-main">
+{% if starting %}
+<ol class="start">
+  <li{% if sizes_known() %} class="done"{% endif %}><div><strong>Set your sizes</strong><span class="muted small">Shops are searched for these. One minute.</span></div>{% if not sizes_known() %}<a class="button" href="/profile">Set sizes</a>{% endif %}</li>
+  <li{% if look_count %} class="done"{% endif %}><div><strong>Add a look you like</strong><span class="muted small">Every piece in the photo is searched in shops.</span></div>{% if not look_count %}{{ add_look('') }}{% endif %}</li>
+  <li{% if item_count >= 3 %} class="done"{% endif %}><div><strong>Add a few things you own</strong><span class="muted small">A top, trousers and shoes give the first outfit idea.</span></div>{% if item_count < 3 %}<a class="button secondary" href="/wardrobe/new">Add item</a>{% endif %}</li>
+</ol>
+{% endif %}
+{% if look_count %}{{ add_look('Add a look you like') }}{% endif %}
 <ul class="todo">
   {% if counts.open %}
   <li><a href="/buy/decide"><span class="todo-text"><strong>{{ counts.open }} piece{{ '' if counts.open == 1 else 's' }} to decide</strong><span>One at a time: want it, skip it, or later</span></span><span class="todo-thumbs">{% for row in waiting %}<img src="/media/{{ row.piece.crop }}" alt="">{% endfor %}</span></a></li>
@@ -29,24 +40,22 @@
   {% if summary.unfound %}
   <li><a href="/buy/unfound"><span class="todo-text"><strong>{{ summary.unfound }} not found yet</strong><span>Search deeper for the ones you care about</span></span></a></li>
   {% endif %}
-  {% if item_count %}
-  <li><a href="/outfits/suggest"><span class="todo-text"><strong>{{ 'Other ideas to wear' if wearing else 'What to wear today' }}</strong><span>Outfits from the {{ item_count }} thing{{ '' if item_count == 1 else 's' }} you own</span></span></a></li>
-  {% else %}
-  <li><a href="/wardrobe/new"><span class="todo-text"><strong>Add what you own</strong><span>Your wardrobe is empty. Ten basics are enough to get outfit ideas</span></span></a></li>
+  {% if item_count and not idea %}
+  <li><a href="/outfits/suggest"><span class="todo-text"><strong>{{ 'Other ideas to wear' if wearing else 'What to wear today' }}</strong><span>Outfits from your {{ item_count }} item{{ '' if item_count == 1 else 's' }}</span></span></a></li>
+  {% elif not item_count and not starting %}
+  <li><a href="/wardrobe/new"><span class="todo-text"><strong>Add what you own</strong><span>A top, trousers and shoes give the first outfit idea</span></span></a></li>
   {% endif %}
 </ul>
-
-{% if deals %}
-<h2>Real deals you can buy</h2>
-<p class="muted small">Below the lowest price of the last 30 days, and in your size where size matters. <a href="/shopping?promo=real">All real deals</a></p>
-<div class="grid tight">{% for p in deals %}{{ product_card(p) }}{% endfor %}</div>
-{% endif %}
-
-{% if unworn %}
-<h2>Never worn yet</h2>
-<p class="muted">Give these a chance, or consider selling them.</p>
-<div class="grid tight">
-  {% for item in unworn %}<a class="card" href="/wardrobe/{{ item.id }}">{{ photo(item.photo, item.name, small=true) }}<span>{{ item.name }}</span></a>{% endfor %}
+</div>
+{% if wearing or idea or deals %}
+<div class="home-side">
+  {% if wearing %}{{ wearing_now(wearing) }}
+  {% elif idea %}<div class="row spread"><h2>Wear today</h2><a href="/outfits/suggest">Other ideas</a></div>{{ suggestion_card(idea, 'rules') }}{% endif %}
+  {% if deals %}
+  <div class="row spread"><h2>Real deals</h2><a href="/buy?deal=1">{{ 'All %d'|format(deals|length) if deals|length > 1 else 'See it' }} on the buy list</a></div>
+  <div class="grid two">{% for p in deals[:2] %}{{ product_card(p) }}{% endfor %}</div>
+  {% endif %}
 </div>
 {% endif %}
+</div>
 {% endblock %}

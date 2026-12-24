@@ -78,6 +78,12 @@ class BuyRow:
             return False
         return bool(best.in_my_size or not best.size_matters)
 
+    @property
+    def deal(self) -> bool:
+        """The offer to buy is genuinely cheaper than usual, and not in doubt over the size."""
+        best = self.best
+        return bool(best and best.promo == "real" and (best.in_my_size or not best.size_matters))
+
 
 def all_pieces(session: Session) -> list[InspirationPiece]:
     query = (
@@ -128,6 +134,7 @@ GROUPS = {
     "category": lambda row: (list(Category).index(row.piece.category), row.piece.category.value),
     "shop": lambda row: (0, shop_label(row.best) if row.best else NO_OFFER),
 }
+OTHER_SHOPS = "Other shops"  # those with one piece each
 NO_OFFER = "No offer left"
 UNDECIDED = (Decision.NONE, Decision.WANT)
 DECISION_FILTERS = {
@@ -135,14 +142,14 @@ DECISION_FILTERS = {
     "want": (Decision.WANT,),
     "bought": (Decision.BOUGHT,),
     "skip": (Decision.SKIP,),
-    "all": tuple(Decision),
 }
 
 
-def shown_in(rows: list[BuyRow], show: str, size: bool = False) -> list[BuyRow]:
+def shown_in(rows: list[BuyRow], show: str, size: bool = False, deal: bool = False) -> list[BuyRow]:
     """The rows of one tab. Undecided pieces are listed only when there is something to
     decide on, an offer that can be bought; the others are under "not found yet".
-    ``size``: only those with an offer confirmed in the owner's size."""
+    ``size``: only those with an offer confirmed in the owner's size; ``deal``: only those
+    with a genuine discount."""
     wanted = DECISION_FILTERS.get(show, DECISION_FILTERS["open"])
     return [
         row
@@ -150,14 +157,15 @@ def shown_in(rows: list[BuyRow], show: str, size: bool = False) -> list[BuyRow]:
         if row.decision in wanted
         and (row.best or row.decision != Decision.NONE)
         and (not size or (row.best and row.best.in_my_size))
+        and (not deal or row.deal)
     ]
 
 
-def summary(rows: list[BuyRow], size: bool = False) -> dict:
+def summary(rows: list[BuyRow], size: bool = False, deal: bool = False) -> dict:
     """Tab counts, and what the pieces marked "want" cost."""
     want = shown_in(rows, "want")
     return {
-        "counts": {name: len(shown_in(rows, name, size)) for name in DECISION_FILTERS},
+        "counts": {name: len(shown_in(rows, name, size, deal)) for name in DECISION_FILTERS},
         "want_total": total(want),
         "want_ready": sum(row.ready for row in want),
         "want_delivery": any(row.best and row.best.shipping_cost is None for row in want),
@@ -171,12 +179,13 @@ def to_decide(
     size: bool = False,
     max_price: float | None = None,
     look: int | None = None,
+    deal: bool = False,
 ) -> list[BuyRow]:
     """The queue of decide mode: what can be ordered with the least doubt comes first
     (size and price confirmed, then the price only), newest looks first within that."""
     chosen = [
         row
-        for row in shown_in(rows, "open", size)
+        for row in shown_in(rows, "open", size, deal)
         if (not category or row.piece.category == category)
         and (max_price is None or row.best.local_total <= max_price)
         and (look is None or look in [i.id for i in row.looks])
@@ -200,9 +209,13 @@ def grouped(rows: list[BuyRow], by: str) -> list[tuple[str, list[BuyRow]]]:
     for row in rows:
         groups.setdefault(key(row), []).append(row)
     if by == "shop":
+        singles = [k for k in groups if len(groups[k]) == 1 and k[1] != NO_OFFER]
+        if len(singles) > 2:  # a heading each would be longer than the list
+            groups[(0, OTHER_SHOPS)] = [groups.pop(k)[0] for k in singles]
         for members in groups.values():
             members.sort(key=lambda r: (not r.ready, r.best.local_total if r.best else 0))
-        order = sorted(groups, key=lambda k: (k[1] == NO_OFFER, -len(groups[k]), k[1]))
+        last = {OTHER_SHOPS: 1, NO_OFFER: 2}
+        order = sorted(groups, key=lambda k: (last.get(k[1], 0), -len(groups[k]), k[1]))
     elif by == "category":
         order = sorted(groups)
     else:

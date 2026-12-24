@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner, product_card, product_price, size_badge, check_flag, offer_image %}
-{% block title %}Prices{% endblock %}
+{% from "_macros.html" import error_banner, product_price, size_badge, check_flag, offer_image %}
+{% block title %}All offers{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
 <div class="row spread">
-  <h1>Prices &amp; deals</h1>
+  <h1>All offers</h1>
   <form method="post" action="/shopping/refresh" data-busy="Checking every shop…"><button class="secondary">Check all prices now</button></form>
 </div>
 <details class="add-options">
-  <summary>Track a product page</summary>
+  <summary>Follow an offer you found</summary>
   <form class="add-line" method="post" action="/shopping/products" data-busy="Reading the page…">
-    <input name="url" type="url" required placeholder="Paste a link to its shop page" aria-label="Link to a product page">
-    <button class="secondary">Track</button>
+    <input name="url" type="url" required placeholder="Paste a link to its shop page" aria-label="Link to the offer">
+    <button class="secondary">Follow</button>
   </form>
 </details>
 <details class="add-options">
@@ -26,22 +26,8 @@
 </details>
 {% endif %}
 
-{% if deals %}
-{% set real = deals|selectattr('promo', 'equalto', 'real')|list %}
-{% set other = deals|rejectattr('promo', 'equalto', 'real')|rejectattr('promo', 'equalto', 'inflated')|list %}
-{% if real %}
-<div class="row spread"><h2>Real deals right now</h2>{% if real|length > 8 %}<a class="chip" href="?promo=real">All {{ real|length }} →</a>{% endif %}</div>
-<div class="grid deal-strip">{% for p in real[:8] %}{{ product_card(p) }}{% endfor %}</div>
-{% endif %}
-{% if other %}
-<div class="row spread"><h2>{{ 'Other markdowns' if real else 'Deals right now' }}</h2>{% if other|length > 8 %}<a class="chip" href="?promo=markdown&sort=discount">All markdowns →</a>{% endif %}</div>
-<p class="muted small">Cheaper than the regular or highest price seen, but not confirmed below the 30-day lowest.</p>
-<div class="grid deal-strip">{% for p in other[:8] %}{{ product_card(p) }}{% endfor %}</div>
-{% endif %}
-{% endif %}
-
-<h2 id="tracked">Tracked offers</h2>
-<form class="filters card" method="get" action="/shopping#tracked">
+{% if products or filtered %}
+<form id="tracked" class="filters card" method="get" action="/shopping#tracked">
   <input type="search" name="q" value="{{ filters.q }}" placeholder="Search title, shop or piece" aria-label="Search">
   {% set narrowed = [filters.promo, filters.category, filters.look, filters.shop, filters.size, filters.checked, filters.rejected]|select|list|length %}
   <button class="small">Search</button>
@@ -78,6 +64,7 @@
   {% if filtered %}<a class="chip" href="/shopping#tracked">Clear</a>{% endif %}
 </form>
 <p class="muted small">{{ found }} offer{{ '' if found == 1 else 's' }}{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</p>
+{% endif %}
 {% if products %}
 <ul class="item-rows offer-rows">
   {% for p in products %}
@@ -88,7 +75,7 @@
     {% if p.piece %}<a class="small muted offer-for" href="/inspirations/{{ p.piece.inspiration_id }}#piece-{{ p.piece.id }}">for {{ p.piece.name|truncate(48) }}</a>{% endif %}</li>
   {% endfor %}
 </ul>
-{% else %}<p class="muted">{% if filtered %}No offer matches these filters.{% else %}Nothing tracked yet. Add a look, or track a product page above.{% endif %}</p>{% endif %}
+{% else %}<p class="muted">{% if filtered %}No offer matches these filters.{% else %}No offers yet. <a href="/inspirations">Add a look</a> and shops are searched for its pieces, or follow an offer you found above.{% endif %}</p>{% endif %}
 {% if pages > 1 %}
 <nav class="pager" aria-label="Pages">
   {% if page > 1 %}<a class="chip" href="?{{ page_query }}{{ '&' if page_query }}page={{ page - 1 }}#tracked">← Previous</a>{% endif %}

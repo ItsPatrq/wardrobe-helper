@@ -130,13 +130,13 @@ def test_track_url_and_detect_price_drop(client, session, shop_server):
     assert len(session.exec(select(PricePoint)).all()) == 2
 
     page = client.get("/shopping").text
-    assert "Real deals right now" in page and "−16%" in page  # below every earlier price
+    assert "real deal" in page and "−16%" in page  # below every earlier price
     assert "<polyline" in client.get(f"/shopping/products/{product.id}").text
 
     duplicate = client.post(
         "/shopping/products", data={"url": "https://shop.example/samba"}, follow_redirects=False
     )
-    assert "already+tracked" in duplicate.headers["location"]
+    assert "already+follow" in duplicate.headers["location"]
 
 
 def test_unreadable_product_keeps_error(client, session, shop_server):
@@ -213,7 +213,7 @@ def test_find_products_with_ai(client, session, piece, monkeypatch):
     assert (product.match, product.note) == ("budget", "Same colour, slimmer leg")
     page = client.get(f"/shopping/pieces/{piece.id}").text
     assert "Relaxed joggers" in page and "Same colour, slimmer leg" in page
-    assert "Similar offers" in page and "The exact item was not identified" in page
+    assert "1 similar offer" in page
     look = client.get(f"/inspirations/{piece.inspiration_id}").text
     # Ceneo is not a US shop, so nothing required counts as covered.
     assert "Searched 0 of" in look and "Original not identified" in look
@@ -260,7 +260,7 @@ def test_same_page_can_be_offered_for_pieces_of_different_looks(client, session,
         client.post("/shopping/products", data={"url": url, "piece_id": piece_id})
     data = {"url": url, "piece_id": looks[0].pieces[0].id, "back": "/shopping"}
     again = client.post("/shopping/products", data=data, follow_redirects=False)
-    assert "already+tracked+here" in again.headers["location"]
+    assert "You+already+follow" in again.headers["location"]
     rows = session.exec(select(Product).where(Product.url == url)).all()
     assert sorted(p.piece_id for p in rows) == sorted(look.pieces[0].id for look in looks)
     assert all(p.price == 449.99 for p in rows)
@@ -330,14 +330,14 @@ def test_real_discount_is_below_the_shops_30_day_lowest(client, session):
     product = track(session, promo_page("86,13", "119.00", "92,65"))
     assert (product.lowest_30d, product.discount_percent, product.promo) == (92.65, 28, "real")
     page = client.get("/shopping").text
-    assert "Real deals right now" in page and "real deal" in page
+    assert 'title="Below the lowest price' in page
 
 
 def test_raised_regular_price_is_not_a_real_discount(client, session):
     product = track(session, promo_page("77,00", "119.00", "71,00"))
     assert (product.discount_percent, product.promo) == (35, "inflated")
     page = client.get("/shopping").text
-    assert "not a real discount" in page and "Real deals right now" not in page
+    assert "not a real discount" in page and 'title="Below the lowest price' not in page
 
 
 def test_without_a_stated_30_day_lowest_own_history_decides(session, shop_server):

@@ -15,17 +15,17 @@
     <a class="brand" href="/">Wardrobe Helper</a>
     <nav aria-label="Main">
       {% set path = request.url.path %}
-      {% for href, label in [('/inspirations', 'Looks'), ('/buy', 'Buy list'), ('/shopping', 'Prices'), ('/wardrobe', 'Wardrobe')] %}
+      {% for href, label in [('/inspirations', 'Looks'), ('/buy', 'Buy list'), ('/wardrobe', 'Wardrobe'), ('/outfits', 'Outfits')] %}
       <a href="{{ href }}"{% if path.startswith(href) %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
-      {% set more = [('/outfits', 'Outfits'), ('/lookbook', 'Lookbook'), ('/selling', 'Selling'), ('/stylist', 'Stylist'), ('/profile', 'My sizes')] %}
+      {% set more = [('/lookbook', 'Lookbook'), ('/selling', 'Selling'), ('/stylist', 'Stylist'), ('/shopping', 'All offers'), ('/profile', 'My sizes')] %}
       {% set in_more = more|selectattr(0, 'equalto', '/' ~ path.split('/')[1])|list %}
       <details class="nav-more">
         <summary{% if in_more %} class="active"{% endif %}>{{ in_more[0][1] if in_more else 'More' }} ▾</summary>
         <div class="menu">
           {% set owned = wardrobe_count() %}
           {% for href, label in more %}
-          <a href="{{ href }}"{% if path.startswith(href) %} aria-current="page"{% endif %}>{{ label }}{% if not owned and href in ('/outfits', '/lookbook', '/selling') %} <span class="muted small">· add clothes first</span>{% endif %}</a>
+          <a href="{{ href }}"{% if path.startswith(href) %} aria-current="page"{% endif %}>{{ label }}{% if not owned and href in ('/lookbook', '/selling') %} <span class="muted small">· add clothes first</span>{% endif %}</a>
           {% endfor %}
         </div>
       </details>

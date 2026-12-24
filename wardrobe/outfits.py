@@ -131,12 +131,13 @@ def suggest(
     season: Season | None = None,
     limit: int = 6,
     skip: int = 0,
+    worn: Sequence[Item] = (),
 ) -> list[Suggestion]:
     """Top + bottom + shoes (+ outerwear in cold weather) combinations, best first.
 
     Chosen one by one: an item already in an earlier idea, or worn in the last days,
     counts against a combination, so the ideas use the whole wardrobe. ``skip`` leaves
-    out that many of them, to show others.
+    out that many of them, to show others; ``worn`` is the outfit worn today, no idea any more.
     """
 
     by_category: dict[Category, list[Item]] = {}
@@ -148,7 +149,9 @@ def suggest(
         wanted.append(Category.OUTERWEAR)
     slots = [by_category.get(c, [])[:MAX_PER_SLOT] for c in wanted]
     since = date.today() - WORN_LATELY
-    left = [(combo, assess(combo)) for combo in itertools.product(*slots)]
+    on = {item.id for item in worn}
+    combos = (c for c in itertools.product(*slots) if {item.id for item in c} != on)
+    left = [(combo, assess(combo)) for combo in combos]
     used: Counter[int] = Counter()
     ideas: list[Suggestion] = []
 

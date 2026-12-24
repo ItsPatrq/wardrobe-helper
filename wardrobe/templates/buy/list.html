@@ -5,9 +5,9 @@
 {% set counts = summary.counts %}
 <header class="page-head">
   <h1>Buy list</h1>
-  <p class="lede wide-only">For every piece of your looks, the one offer worth buying: price, your size and a genuine discount weighed together.</p>
 </header>
 
+{% if nothing %}{% include "buy/_nothing.html" %}{% else %}
 <p class="buy-summary">
   <span><strong data-want-total>{{ money(summary.want_total, settings().currency) }}</strong>{% if summary.want_delivery %} + delivery{% endif %} for <span data-count="want">{{ counts.want }}</span> wanted</span>
   <span title="Your size and the price are confirmed, second-hand ones within the last 3 days"><strong data-want-ready>{{ summary.want_ready }}</strong> ready to buy</span>
@@ -16,15 +16,17 @@
 </p>
 
 {% if show == 'open' and counts.open %}
-<p><a class="button wide" href="/buy/decide{{ '?size=1' if size }}">Decide one by one · <span data-count="open">{{ counts.open }}</span></a></p>
+<p><a class="button wide" href="/buy/decide{{ {'size': 1 if size, 'deal': 1 if deal}|query }}">Decide {{ 'these' if size or deal else 'one by one' }} · <span data-count="open">{{ counts.open }}</span></a></p>
 {% endif %}
 <form class="filters" method="get" action="/buy">
   <div class="chips" role="group" aria-label="Show">
-    {% for key, label in [('open', 'To decide'), ('want', 'Want'), ('skip', 'Skipped'), ('bought', 'Bought'), ('all', 'All')] %}
-    <a class="chip{{ ' active' if show == key }}"{% if show == key %} aria-current="page"{% endif %} href="?show={{ key }}{% if key != 'want' and show != 'want' %}&group={{ group }}{{ '&size=1' if size }}{% endif %}">{{ label }} <span class="count" data-count="{{ key }}">{{ counts[key] }}</span></a>
+    {% for key, label in [('open', 'To decide'), ('want', 'Want'), ('skip', 'Skipped'), ('bought', 'Bought')] %}
+    <a class="chip{{ ' active' if show == key }}"{% if show == key %} aria-current="page"{% endif %} href="?show={{ key }}{% if key != 'want' and show != 'want' %}&group={{ group }}{{ '&size=1' if size }}{% endif %}{{ '&deal=1' if deal }}">{{ label }} <span class="count" data-count="{{ key }}">{{ counts[key] }}</span></a>
     {% endfor %}
   </div>
+  {% if deals or deal %}<a class="chip{{ ' active' if deal }}" aria-pressed="{{ 'true' if deal else 'false' }}" role="button" href="?show={{ show }}&group={{ group }}{{ '&size=1' if size }}{{ '&deal=1' if not deal }}" title="Below the lowest price of the last 30 days, and in your size where size matters">Real deals <span class="count">{{ deals }}</span></a>{% endif %}
   <span class="spacer"></span>
+  {% if deal %}<input type="hidden" name="deal" value="1">{% endif %}
   {% if show != 'want' %}<label class="check small"><input type="checkbox" name="size" value="1" {{ 'checked' if size }} onchange="this.form.submit()"> My size confirmed</label>{% endif %}
   <input type="hidden" name="show" value="{{ show }}">
   <label class="inline small">Group by <select name="group" onchange="this.form.submit()">{% if show == 'want' %}<option value="shop" {{ 'selected' if group == 'shop' }}>shop</option>{% endif %}<option value="look" {{ 'selected' if group == 'look' }}>look</option><option value="category" {{ 'selected' if group == 'category' }}>category</option></select></label>
@@ -35,11 +37,13 @@
 <div data-show="{{ show }}">
 {% include "buy/_groups.html" %}
 <div class="card empty" data-empty{% if groups %} hidden{% endif %}>
-  {% if size %}<p>No piece here has an offer confirmed in your size.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show all sizes</a>
+  {% if deal %}<p>No real deal here right now.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show everything</a>
+  {% elif size %}<p>No piece here has an offer confirmed in your size.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show all sizes</a>
   {% elif show == 'open' %}<p><strong>Everything is decided.</strong> Add a look to find more pieces.</p><div class="row"><a class="button" href="/inspirations">Add a look</a> <a class="button secondary" href="?show=want">See what you want</a></div>
   {% elif show == 'want' %}<p>Nothing on your list yet. Press <strong>Want</strong> on a piece and it lands here with its price.</p><a class="button" href="?show=open">See what to decide</a>
   {% elif show == 'bought' %}<p>Pieces you mark <strong>Bought</strong> land here, ready to add to your wardrobe.</p>
   {% else %}<p>Nothing here.</p>{% endif %}
 </div>
 </div>
+{% endif %}
 {% endblock %}

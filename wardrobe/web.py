@@ -160,6 +160,17 @@ def wardrobe_count() -> int:
         ).one()
 
 
+def sizes_known() -> bool:
+    """Whether the owner told their sizes, which shops are searched for."""
+    from wardrobe.db import get_engine
+    from wardrobe.models import BodyProfile
+    from wardrobe.profile import SIZES
+
+    with Session(get_engine()) as session:
+        profile = session.get(BodyProfile, 1)
+        return bool(profile and any(getattr(profile, field) for field, _, _ in SIZES))
+
+
 def days_ago(moment) -> str:
     """ "today", "1 day ago", "12 days ago" """
     from wardrobe.models import utcnow
@@ -272,9 +283,13 @@ templates.env.globals.update(
     price_verdict=price_verdict,
     price_chart=price_chart,
     wardrobe_count=wardrobe_count,
+    sizes_known=sizes_known,
     best_offer=best_offer,
     shop_label=shop_label,
     usage_estimate=jobs.estimate,
+)
+templates.env.filters["query"] = lambda values: (
+    "?" + urlencode({k: v for k, v in values.items() if v}) if any(values.values()) else ""
 )
 templates.env.filters["money"] = format_money
 templates.env.filters["days_ago"] = days_ago
@@ -329,5 +344,7 @@ def redirect(url: str, error: str | None = None) -> RedirectResponse:
     if not url.startswith("/") or url[1:2] in ("/", "\\"):
         url = "/"
     if error:
+        url, _, place = url.partition("#")
         url = f"{url}{'&' if '?' in url else '?'}{urlencode({'error': error[:300]})}"
+        url += f"#{place}" if place else ""
     return RedirectResponse(url, status_code=303)

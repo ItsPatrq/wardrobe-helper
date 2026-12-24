@@ -9,18 +9,19 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private window */ }
   }
 
-  // ---- "Open all alternatives": remembered ----
-  var toggle = document.getElementById("show-alternatives");
-  if (toggle) {
-    var sections = document.querySelectorAll("details.alternatives");
-    var saved = stored("show-alternatives", null);
-    if (saved) sections.forEach(function (d) { d.open = true; });
-    toggle.checked = Array.prototype.every.call(sections, function (d) { return d.open; });
-    toggle.addEventListener("change", function () {
-      document.querySelectorAll("details.alternatives").forEach(function (d) { d.open = toggle.checked; });
-      store("show-alternatives", toggle.checked ? 1 : 0);
-    });
+  // ---- A link to a piece opens it ----
+  function openPiece() {
+    var piece = location.hash.indexOf("#piece-") === 0 && document.getElementById(location.hash.slice(1));
+    if (!piece) return;
+    piece.querySelector("details.piece").open = true;
+    piece.scrollIntoView();
   }
+  window.addEventListener("hashchange", openPiece);
+  openPiece();
+  document.addEventListener("click", function (event) { // the same link again: the address stays
+    var link = event.target.closest(".summary-name a");
+    if (link && link.hash === location.hash) openPiece();
+  });
 
   // ---- Offer filters: hide offers not in the owner's size, not price-checked… ----
   var bar = document.querySelector(".offer-filters");
@@ -41,7 +42,7 @@
     document.querySelectorAll(".offer-wrap").forEach(function (offer) {
       offer.hidden = !active.every(function (name) { return tests[name](offer); });
     });
-    document.querySelectorAll(".piece").forEach(function (piece) {
+    document.querySelectorAll("details.piece").forEach(function (piece) {
       var some = piece.querySelector(".offer-wrap"), visible = piece.querySelector(".offer-wrap:not([hidden])");
       piece.querySelector(".filtered-note").hidden = !(some && !visible);
     });

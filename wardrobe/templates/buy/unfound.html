@@ -6,7 +6,7 @@
 <p><a href="/buy">← Buy list</a></p>
 <header class="page-head">
   <h1>Not found yet</h1>
-  <p class="lede">{{ count }} piece{{ '' if count == 1 else 's' }} were searched, but there is nothing to buy: no offer, or none in your size. Pick the ones worth a deeper search; they run one after another, and a usage limit pauses the queue until the window resets.</p>
+  {% if count %}<p class="lede">{{ count }} piece{{ '' if count == 1 else 's' }} were searched, but there is nothing to buy: no offer, or none in your size. Pick the ones worth a deeper search; they run one after another, and a usage limit pauses the queue until the window resets.</p>{% endif %}
 </header>
 
 {% if groups %}
@@ -61,6 +61,6 @@
   })();
 </script>
 {% else %}
-<p class="muted">Every searched piece has an offer you can buy.</p>
+<p class="muted">Nothing is missing.</p>
 {% endif %}
 {% endblock %}

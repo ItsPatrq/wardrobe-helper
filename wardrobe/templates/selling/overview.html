@@ -3,6 +3,9 @@
 {% block title %}Selling{% endblock %}
 {% block content %}
 <h1>Selling</h1>
+{% if not items and not listings %}
+<div class="card empty"><p>Add clothes first, then sell what you no longer wear.</p><a class="button" href="/wardrobe/new">Add item</a></div>
+{% else %}
 <p class="muted">Your wardrobe could sell for about <strong>{{ money(total, settings().currency) }}</strong>.</p>
 
 {% if listings %}
@@ -27,8 +30,8 @@
 <h2>What you could sell</h2>
 {% set idle = items|selectattr('0.idle_days', 'ge', 60)|list %}
 {% set rest = items|rejectattr('0.idle_days', 'ge', 60)|list %}
-{% if not items %}<p class="muted">Nothing in your wardrobe yet.</p>
-{% elif idle %}<p class="muted small">Not worn for 2 months or more, longest first.</p>{{ item_rows(idle) }}
+{% if idle %}<p class="muted small">Not worn for 2 months or more, longest first.</p>{{ item_rows(idle) }}
 {% else %}<p class="muted">Nothing here has been unworn for 2 months.</p>{% endif %}
 {% if rest %}<details class="more-fields"><summary>Everything else you own ({{ rest|length }})</summary>{{ item_rows(rest) }}</details>{% endif %}
+{% endif %}
 {% endblock %}

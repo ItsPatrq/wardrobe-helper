@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import photo, money, status_badge %}
-{% block title %}Shop the look{% endblock %}
+{% block title %}Looks{% endblock %}
 {% block content %}
 {% set working_ids = inspirations|selectattr('is_working')|map(attribute='id')|list %}
 {% if working_ids %}<div hidden hx-get="/inspirations/progress?{% for i in working_ids %}id={{ i }}{{ '&' if not loop.last }}{% endfor %}" hx-trigger="every 5s" hx-swap="none"></div>{% endif %}
-<h1>Shop the look</h1>
+<h1>Looks</h1>
 <p class="muted page-intro wide-only">Paste a post or upload a photo. Every piece is identified and searched in shops: the exact item, alternatives, the cheapest options and second-hand.</p>
 {% if known %}<p class="card notice" role="status">You already saved this post. Here {{ 'is its look' if inspirations|length == 1 else 'are its %d looks'|format(inspirations|length) }}.</p>{% endif %}
 {% if error %}<div class="card error" role="alert"><p>{{ error }}</p>{% if url %}<p>Take a screenshot of the post instead, and upload it as a photo below.</p>{% endif %}</div>{% endif %}
@@ -50,6 +50,7 @@
 </div>
 {% endif %}
 
+{% if every or q or source %}
 <form class="filters" method="get" action="/inspirations" style="margin-top: 1.25rem">
   <input type="search" name="q" value="{{ q }}" placeholder="Search looks: a piece, a style, an account" aria-label="Search looks">
   {% if source %}<input type="hidden" name="source" value="{{ source }}">{% endif %}
@@ -67,6 +68,7 @@
   </select></label>
   <noscript><button class="small">Apply</button></noscript>
 </form>
+{% endif %}
 
 <div class="grid tight" style="margin-top: 1rem">
   {% for insp in inspirations %}

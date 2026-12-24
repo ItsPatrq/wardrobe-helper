@@ -125,6 +125,7 @@
 
   function focusDecision(row, value) {
     var button = row && row.querySelector('.decision[data-value="' + value + '"]');
+    button = button || (row && value === "gone" && row.querySelector('.decision[data-value="skip"]'));
     if (button) button.focus();
   }
 
@@ -163,7 +164,8 @@
       if (row) row.dataset.decided = d.value || "none";
     });
     var row = document.getElementById("buy-" + d.piece);
-    if (row) {
+    if (!row) refresh(all("[data-refresh-head]")); // "Decide these 4"
+    else {
       var tab = TABS[row.closest("[data-show]").dataset.show];
       if (tab && tab.indexOf(d.value) < 0) leave(row);
       else {
@@ -222,6 +224,10 @@
       if (was !== undefined) d.open = was;
     });
     all(".offers", fresh).forEach(function (o, i) { o.scrollLeft = scrolled[i] || 0; });
+    var group = fresh.closest("[data-group-shop]");
+    if (group && fresh.dataset.shop && fresh.dataset.shop !== group.dataset.group) {
+      fresh.querySelector("[data-shop-name]").textContent = "now at " + fresh.dataset.shop;
+    }
     window.htmx.process(fresh);
     if (focused) focusDecision(fresh, focused);
   }
