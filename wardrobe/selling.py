@@ -115,11 +115,11 @@ def plain_description(item: Item) -> str:
     return "\n".join(lines + notes)
 
 
-def draft_listing(item: Item, platform: str, ai: AI | None) -> ListingDraft:
+def draft_listing(item: Item, platform: str, ai: AI | None) -> ListingBase:
     """Listing text in the configured language (AI) or a plain template (offline)."""
-    price = resale_value(item)[0] or 0.0
+    price = resale_value(item)[0]  # None: the owner says what they want for it
     if ai is None:
-        return ListingDraft(
+        return ListingBase(
             title=listing_title(item), description=plain_description(item), price=price
         )
     s = get_settings()

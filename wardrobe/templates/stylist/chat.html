@@ -2,7 +2,7 @@
 {% from "_macros.html" import error_banner %}
 {% block title %}{{ conversation.title or 'Stylist' }}{% endblock %}
 {% block content %}
-<p><a href="/stylist">← all conversations</a></p>
+<p class="back"><a href="/stylist">← All conversations</a></p>
 <h1>{{ conversation.title or 'Stylist' }}</h1>
 <div class="chat">
   {% for m in conversation.messages %}

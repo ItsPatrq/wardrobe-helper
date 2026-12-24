@@ -10,7 +10,7 @@
   <div class="product-photo">{{ product_photo(product) }}</div>
   <div>
     <h1 class="product-title">{{ product.title or product.url }}</h1>
-    <p class="muted small">{{ product.shop }}{% if product.piece %} · for <a href="/inspirations/{{ product.piece.inspiration_id }}#piece-{{ product.piece.id }}">{{ product.piece.name }}</a>{% endif %}{% if product.match == Match.SECOND_HAND %} · second-hand, found {{ product.created_at|days_ago }}{% elif product.match == Match.EXACT %} · the original{% endif %}</p>
+    <p class="muted small">{{ product.shop }}{% if product.piece %} · for <a class="tap" href="/inspirations/{{ product.piece.inspiration_id }}#piece-{{ product.piece.id }}">{{ product.piece.name }}</a>{% endif %}{% if product.match == Match.SECOND_HAND %} · second-hand, found {{ product.created_at|days_ago }}{% elif product.match == Match.EXACT %} · the original{% endif %}</p>
     <p class="row product-price"><span class="price">{{ product_price(product) }}</span> <span class="muted small">{{ delivery(product) }}</span> {{ size_badge(product) }}</p>
     <p class="verdict {{ verdict }}">{{ sentence }}</p>
     <p class="flags small muted">{{ check_flag(product) }}{% if product.blocked %}: open the shop to confirm it{% elif product.last_checked %} {{ product.last_checked|days_ago }}{% endif %}{% if not product.tracked %} · price checks are off{% endif %}</p>

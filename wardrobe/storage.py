@@ -30,7 +30,7 @@ def save_file(source: BinaryIO | Path, folder: str) -> str:
     """
     try:
         return store_image(load_image(source), folder)
-    except (UnidentifiedImageError, OSError) as exc:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise NotAnImage(str(exc)) from exc
 
 

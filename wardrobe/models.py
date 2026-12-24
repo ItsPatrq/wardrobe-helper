@@ -155,6 +155,7 @@ class Item(ItemBase, Worn, table=True):
 
     piece: Optional["InspirationPiece"] = Relationship(back_populates="items")
     product: Optional["Product"] = Relationship()
+    photo_hash: str | None = Field(default=None, index=True)  # of the file it was added from
 
     @property
     def tag_list(self) -> list[str]:
@@ -178,6 +179,42 @@ class Item(ItemBase, Worn, table=True):
         """Days since it was last worn (or since it was added, when never worn)."""
         since = self.last_worn or self.created_at.date()
         return (date.today() - since).days
+
+
+class ItemDraft(SQLModel, table=True):
+    """A photo of something the owner has, not checked by them yet (see wardrobe.clothes).
+    Not an ``Item``, so outfits, selling and the stylist never see it."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    photo: str
+    photo_hash: str | None = Field(default=None, index=True)
+    name: str = ""
+    category: Category | None = None
+    size: str = ""
+    subcategory: str = ""
+    color: str = ""
+    brand: str = ""
+    material: str = ""
+    pattern: str = ""
+    formality: Formality = Formality.CASUAL
+    season: Season = Season.ALL
+    note: str = ""  # why the AI is unsure about the photo
+    described: bool = False  # the AI has looked at it
+    edited: str = ""  # fields the owner filled in, comma separated: the AI leaves them alone
+    created_at: datetime = Field(default_factory=utcnow)
+
+    @property
+    def edited_fields(self) -> set[str]:
+        return set(split_csv(self.edited))
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.name.strip() and self.category)
+
+    @property
+    def include(self) -> bool:
+        """Ticked to be added: unless the AI had doubts the owner has not answered."""
+        return not self.note or bool(self.edited)
 
 
 class Gender(StrEnum):
@@ -328,6 +365,7 @@ class InspirationPiece(PieceBase, table=True):
     rejected_urls: str = ""  # offers the owner turned down (one per line); never offered again
     decision: Decision = Decision.NONE  # buy list choice; read through ``base``
     chosen_id: int | None = None  # offer the owner picked over the one the app ranks best
+    owned_item_id: int | None = None  # "I have this": the owner's own item; read via ``base``
     # A piece identical to one in another look reuses that piece's offers instead of being
     # searched again (a white tank top is searched once, however many looks wear it).
     same_as_id: int | None = Field(
@@ -340,6 +378,12 @@ class InspirationPiece(PieceBase, table=True):
     )
     # Loaded cheapest first (unknown prices last), so offers() only has to filter.
     items: list[Item] = Relationship(back_populates="piece")  # owned versions of the piece
+    owned_item: Optional["Item"] = Relationship(
+        sa_relationship_kwargs={
+            "primaryjoin": "foreign(InspirationPiece.owned_item_id) == Item.id",
+            "viewonly": True,
+        }
+    )
     products: list["Product"] = Relationship(
         back_populates="piece",
         sa_relationship_kwargs={"order_by": lambda: [Product.price.is_(None), Product.price]},
@@ -363,6 +407,14 @@ class InspirationPiece(PieceBase, table=True):
     def base(self) -> "InspirationPiece":
         """The piece whose offers this one shows: itself, or the identical shared piece."""
         return self.same_as or self
+
+    @property
+    def yours(self) -> Item | None:
+        """The owner's own version of the piece: said to be it, or added from it."""
+        base = self.base
+        if base.decision != Decision.BOUGHT:
+            return None
+        return base.owned_item or next(iter(base.items), None)
 
     @property
     def searched(self) -> bool:
@@ -712,6 +764,7 @@ class Listing(ListingBase, table=True):
     item_id: int = Field(foreign_key="item.id", index=True, ondelete="CASCADE")
     status: ListingStatus = ListingStatus.DRAFT
     currency: str = ""
+    sold_price: float | None = None  # what the buyer paid, often less than was asked
     created_at: datetime = Field(default_factory=utcnow)
 
     item: Item = Relationship()

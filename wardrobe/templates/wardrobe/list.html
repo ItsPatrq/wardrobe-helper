@@ -1,12 +1,14 @@
 {% extends "base.html" %}
-{% from "_macros.html" import select, photo %}
+{% from "_macros.html" import select, photo, flash %}
 {% block title %}Wardrobe{% endblock %}
 {% macro filter_url(cat) %}/wardrobe?{{ {'q': q, 'category': cat, 'status': status}|urlencode }}{% endmacro %}
 {% block content %}
+{% if added %}{{ flash('%d item%s added'|format(added|length, '' if added|length == 1 else 's'), undo={'url': '/wardrobe/import/undo', 'values': {'ids': added|join(',')}, 'page': true}) }}{% endif %}
 <div class="row spread">
   <h1>My wardrobe</h1>
-  <a class="button" href="/wardrobe/new">Add item</a>
+  <div class="row head-actions"><a class="button" href="/wardrobe/new">Add item</a><a class="button secondary" href="/wardrobe/import">Add many photos</a></div>
 </div>
+{% set fresh = new_items() %}{% if fresh %}<p class="banner good spread"><strong>{{ fresh }} new item{{ '' if fresh == 1 else 's' }} to check</strong> <a class="button small" href="/wardrobe/import/check">Check {{ 'it' if fresh == 1 else 'them' }}</a></p>{% endif %}
 <form class="searchbar" method="get" action="/wardrobe">
   <input type="search" name="q" value="{{ q }}" placeholder="Search: brown trousers, a brand, a tag" aria-label="Search">
   <input type="hidden" name="category" value="{{ category }}">
@@ -32,7 +34,7 @@
 <div class="card empty">
   {% if q %}<p>No match for “{{ q }}”{{ ' in this category' if category and every }}.</p><a class="button secondary" href="/wardrobe">Clear search</a>
   {% elif category or status != 'owned' %}<p>Nothing here.</p><a class="button secondary" href="/wardrobe">Show everything you own</a>
-  {% else %}<p>Nothing here yet. Ten basics you wear most are enough to get outfit ideas.</p><a class="button" href="/wardrobe/new">Add your first item</a>{% endif %}
+  {% else %}<p>Nothing here yet. A top, trousers and shoes give the first outfit idea.</p><div class="row"><a class="button" href="/wardrobe/import">Add many photos</a><a class="button secondary" href="/wardrobe/new">Add one item</a></div>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

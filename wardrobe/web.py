@@ -19,6 +19,7 @@ from wardrobe.ai import NOT_CONFIGURED, ai_enabled
 from wardrobe.buying import best_offer, shop_label
 from wardrobe.config import get_settings
 from wardrobe.db import get_session
+from wardrobe.matching import likely_same
 from wardrobe.models import (
     WEAR_ORDER,
     Category,
@@ -160,6 +161,15 @@ def wardrobe_count() -> int:
         ).one()
 
 
+def new_items() -> int:
+    """Photos of clothes added but not checked yet."""
+    from wardrobe.clothes import count_drafts
+    from wardrobe.db import get_engine
+
+    with Session(get_engine()) as session:
+        return count_drafts(session)
+
+
 def starting() -> bool:
     """Whether home still shows the first steps: no sizes or no look yet."""
     from sqlmodel import select
@@ -298,6 +308,8 @@ templates.env.globals.update(
     wardrobe_count=wardrobe_count,
     sizes_known=sizes_known,
     starting=starting,
+    new_items=new_items,
+    likely_same=likely_same,
     best_offer=best_offer,
     shop_label=shop_label,
     usage_estimate=jobs.estimate,
@@ -312,8 +324,26 @@ templates.env.filters["duration"] = lambda seconds: f"{seconds // 60}:{seconds %
 
 
 def link_items(text: str) -> Markup:
-    """Escape text and turn "#12" item references into links to the wardrobe."""
-    return Markup(re.sub(r"(?<!&)#(\d+)", r'<a href="/wardrobe/\1">#\1</a>', str(escape(text))))
+    """Escape text and turn "#12" item references into links that say the item's name
+    (the number, when the item is gone)."""
+    from sqlmodel import col, select
+
+    from wardrobe.db import get_engine
+    from wardrobe.models import Item
+
+    reference = re.compile(r"(?<!&)#(\d{1,9})")
+    ids = {int(number) for number in reference.findall(text)}
+    names = {}
+    if ids:
+        with Session(get_engine()) as session:
+            found = session.exec(select(Item.id, Item.name).where(col(Item.id).in_(ids)))
+            names = {item_id: str(escape(name)) for item_id, name in found}
+
+    def link(match: re.Match) -> str:
+        label = names.get(int(match[1]), match[0])
+        return f'<a href="/wardrobe/{match[1]}">{label}</a>'
+
+    return Markup(reference.sub(link, str(escape(text))))
 
 
 templates.env.filters["link_items"] = link_items

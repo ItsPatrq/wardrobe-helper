@@ -76,7 +76,7 @@ def look_job(inspiration: Inspiration) -> jobs.Job:
     for job in jobs.active_for(inspiration_id=inspiration.id):
         if job.kind == "look":
             return job
-    title = inspiration.title or "Your new look"
+    title = inspiration.title or f"Your new look · {inspiration.created_at:%H:%M}"
     return jobs.start(
         "look", title, f"/inspirations/{inspiration.id}", inspiration_id=inspiration.id
     )

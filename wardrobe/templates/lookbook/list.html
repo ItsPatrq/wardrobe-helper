@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, error_banner %}
+{% from "_macros.html" import photo, photo_tile, error_banner %}
 {% block title %}Lookbook{% endblock %}
 {% block content %}
 <h1>Lookbook</h1>
@@ -7,7 +7,7 @@
 <details class="card add-photo"{% if not looks or error %} open{% endif %}>
   <summary>Add a photo of you in an outfit</summary>
   <form class="stack" method="post" action="/lookbook" enctype="multipart/form-data" data-busy="Uploading…">
-    <label>Photo <input type="file" name="photo" accept="image/*" required></label>
+    <div>{{ photo_tile(required=true) }}</div>
     <label>Date <input type="date" name="taken_on" value="{{ today }}" max="{{ today }}" required></label>
     <label>Outfit
       <select name="outfit_id">

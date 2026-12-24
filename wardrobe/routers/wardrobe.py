@@ -37,6 +37,7 @@ def list_items(
     q: str = "",
     category: Annotated[Category | Literal[""], Query()] = "",
     status: Annotated[ItemStatus | Literal[""], Query()] = ItemStatus.OWNED,
+    added: str = "",
 ):
     """List items. An empty ``category``/``status`` (the "All"/"Any" option) means no filter."""
     query = select(Item).order_by(col(Item.name))
@@ -55,6 +56,7 @@ def list_items(
             "q": q,
             "category": category,
             "status": status,
+            "added": [n for n in added.split(",") if n.isdigit()],  # said in a toast, with undo
         },
     )
 
@@ -196,6 +198,10 @@ def mark_worn(session: SessionDep, item_id: int, undo: Annotated[bool, Form()] =
 def delete_item(session: SessionDep, item_id: int):
     item = get_or_404(session, Item, item_id)
     photo = item.photo
+    for piece in session.exec(
+        select(InspirationPiece).where(InspirationPiece.owned_item_id == item_id)
+    ):
+        piece.owned_item_id = None
     session.delete(item)
     session.commit()
     delete_media(photo)

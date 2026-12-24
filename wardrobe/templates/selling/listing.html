@@ -2,18 +2,19 @@
 {% from "_macros.html" import photo, error_banner, money, flash %}
 {% set is_new = listing.id is none %}
 {% set status = '' if is_new else listing.status.value %}
+{% set paid = listing.price if is_new or listing.sold_price is none else listing.sold_price %}
 {% block title %}{{ 'Sell ' ~ item.name if is_new else listing.title }}{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
-{% if just_sold %}{{ flash('Marked as sold' ~ (' for ' ~ money(listing.price, listing.currency) if listing.price is not none else ''), undo={'url': '/selling/listings/%d/status' % listing.id, 'values': {'to': 'posted'}, 'page': true}) }}{% endif %}
+{% if just_sold %}{{ flash('Marked as sold' ~ (' for ' ~ money(paid, listing.currency) if paid else ''), undo={'url': '/selling/listings/%d/status' % listing.id, 'values': {'to': 'posted'}, 'page': true}) }}{% endif %}
 <div class="detail">
   <div class="listing-photo">
     {{ photo(item.photo, item.name) }}
-    {% if item.photo %}<a class="small" href="/media/{{ item.photo }}" download>Download the photo</a>{% endif %}
+    {% if item.photo %}<a class="small tap" href="/media/{{ item.photo }}" download>Download the photo</a>{% endif %}
   </div>
   <div>
     <h1>{{ 'Sell ' ~ item.name if is_new else listing.title }}</h1>
-    {% if status %}<p><span class="tag{{ ' good' if status == 'sold' }}">{{ {'draft': 'Draft, not posted yet', 'posted': 'For sale', 'sold': 'Sold', 'withdrawn': 'Taken down'}[status] }}</span></p>{% endif %}
+    {% if status %}<p><span class="tag{{ ' good' if status == 'sold' }}">{{ {'draft': 'Draft, not posted yet', 'posted': 'For sale', 'sold': 'Sold' ~ (' for ' ~ money(listing.sold_price, listing.currency) if listing.sold_price else ''), 'withdrawn': 'Taken down'}[status] }}</span></p>{% endif %}
     <form class="stack" id="listing" method="post" action="{{ '/selling/items/%d/listing' % item.id if is_new else '/selling/listings/%d' % listing.id }}">
       <button class="visually-hidden" tabindex="-1" aria-hidden="true">Save</button>{# what Enter in a field does: only save #}
       {% if marketplaces %}<label>Marketplace
@@ -22,7 +23,7 @@
       {% if is_new and ai_enabled() %}<div><button class="secondary" formaction="/selling/items/{{ item.id }}/listing/draft" data-replaces="description" data-busy="Writing…">Write it with AI</button></div>{% endif %}
       <label>Title <input id="title" name="title" value="{{ listing.title }}" maxlength="80"></label>
       <label>Description <textarea id="description" name="description" rows="7">{{ listing.description }}</textarea></label>
-      <label>Price ({{ settings().currency }}) <input name="price" type="number" step="1" min="0" inputmode="numeric" value="{{ '%.0f'|format(listing.price) if listing.price is not none else '' }}"></label>
+      <label>Price ({{ settings().currency }}) <input name="price" type="number" step="1" min="0" inputmode="numeric" placeholder="What do you want for it?" value="{{ '%.0f'|format(listing.price) if listing.price else '' }}"></label>
       {% if is_new %}
       <p class="small muted">{% if item.valuation_note %}{{ item.valuation_note }}{% elif value is not none %}About {{ money(value, settings().currency) }} is a rough guess from what you paid and its condition.{% else %}Add what you paid to the item for a rough guess.{% endif %}
         {% if ai_enabled() %}<button class="linkish" formaction="/selling/items/{{ item.id }}/value" data-busy="Looking…">Look up what it sells for</button>{% endif %}</p>
@@ -37,19 +38,29 @@
           {% if sell_url %}<a class="button" href="{{ sell_url }}" target="_blank" rel="noopener">Open {{ listing.platform }} ↗</a>{% endif %}
         </div>
         <label>Link to your offer (optional) <input name="url" type="url" value="{{ listing.url }}" placeholder="Paste it once the offer is live"></label>
-        <div><button name="status" value="posted">It is posted</button></div>
+        <div><button name="status" value="posted" data-needs="price" data-needs-text="Set a price first.">It is posted</button></div>
         <p class="muted small">{{ listing.platform or 'The marketplace' }} has no way to post for you, so the last click is yours.</p>
       </div>
       {% else %}
       <label>Link to your offer <input name="url" type="url" value="{{ listing.url }}"></label>
       {% endif %}
       <div class="row">
-        {% if status == 'posted' %}<button name="status" value="sold">It is sold</button>{% if listing.url %}<a class="button secondary" href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">See the offer ↗</a>{% endif %}<button class="secondary" name="status" value="withdrawn">Take it down</button>{% endif %}
+        {% if status == 'posted' %}<button name="status" value="sold" data-dialog="sold">It is sold</button>{% if listing.url %}<a class="button secondary" href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">See the offer ↗</a>{% endif %}<button class="secondary" name="status" value="withdrawn">Take it down</button>{% endif %}
         {% if status == 'sold' %}<button class="secondary" name="status" value="posted">Not sold after all</button>{% endif %}
         <button class="secondary">Save changes</button>
       </div>
       {% endif %}
     </form>
+    {% if status == 'posted' %}
+    <dialog id="sold" class="ask-dialog" aria-labelledby="sold-title">
+      <form class="stack" method="post" action="/selling/listings/{{ listing.id }}/status">
+        <h2 id="sold-title">What did the buyer pay?</h2>
+        <input type="hidden" name="to" value="sold">
+        <label>Sold for ({{ settings().currency }}) <input name="sold_price" type="number" step="0.01" min="0" inputmode="decimal" value="{{ '%.0f'|format(listing.price) if listing.price else '' }}" autofocus></label>
+        <div class="row"><button>Mark as sold</button><button type="button" class="ghost" data-close>Cancel</button></div>
+      </form>
+    </dialog>
+    {% endif %}
     {% if not is_new %}
     <form class="danger-zone" method="post" action="/selling/listings/{{ listing.id }}/delete" onsubmit="return confirm({{ ('Delete the listing “%s”? The item stays in your wardrobe.' % (listing.title or item.name))|tojson|forceescape }})"><button class="ghost danger small">Delete listing</button></form>
     {% endif %}

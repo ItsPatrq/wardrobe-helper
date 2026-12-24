@@ -1,5 +1,6 @@
 """Selling: resale valuation and marketplace listings."""
 
+from contextlib import suppress
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
@@ -19,13 +20,16 @@ from wardrobe.selling import (
 from wardrobe.shops import marketplaces
 from wardrobe.web import SessionDep, get_or_404, redirect, templates
 
+IDLE_DAYS = 60  # not worn for so long: worth selling
 router = APIRouter(prefix="/selling", tags=["selling"])
 
 
 @router.get("")
 def overview(request: Request, session: SessionDep):
-    items = sorted(owned_items(session), key=lambda i: -i.idle_days)  # unworn longest first
-    values = [(item, *resale_value(item)) for item in items]
+    values = [(item, *resale_value(item)) for item in owned_items(session)]
+    # Unworn longest first; what was worn lately: never worn, then the most valuable, first.
+    values.sort(key=lambda v: (-v[0].idle_days if v[0].idle_days >= IDLE_DAYS else 0,
+                               v[0].times_worn > 0, -(v[1] or 0)))  # fmt: skip
     listings = session.exec(
         select(Listing).options(selectinload(Listing.item)).order_by(col(Listing.created_at).desc())
     ).all()
@@ -104,7 +108,9 @@ def create_listing(session: SessionDep, item_id: int, data: TypedListing):
 
 
 @router.get("/listings/{listing_id}")
-def show_listing(request: Request, session: SessionDep, listing_id: int, sold: bool = False):
+def show_listing(
+    request: Request, session: SessionDep, listing_id: int, sold: bool = False, error: str = ""
+):
     listing = get_or_404(session, Listing, listing_id)
     places = marketplaces()
     return templates.TemplateResponse(
@@ -112,6 +118,7 @@ def show_listing(request: Request, session: SessionDep, listing_id: int, sold: b
         "selling/listing.html",
         {
             "listing": listing,
+            "error": error,
             "just_sold": sold and listing.status == ListingStatus.SOLD,
             "item": listing.item,
             "marketplaces": places,
@@ -130,6 +137,9 @@ def update_listing(
     """Save the text; the "It is posted" / "It is sold" buttons also send a status."""
     listing = get_or_404(session, Listing, listing_id)
     listing.sqlmodel_update(data.model_dump())
+    if status == ListingStatus.POSTED and not listing.price:
+        session.commit()  # the text is kept
+        return redirect(f"/selling/listings/{listing_id}", "Set a price first")
     if status is not None:
         listing.set_status(status)
     session.commit()
@@ -138,11 +148,22 @@ def update_listing(
 
 
 @router.post("/listings/{listing_id}/status")
-def change_status(session: SessionDep, listing_id: int, to: Annotated[ListingStatus, Form()]):
-    """Only the status, not the text (the undo of "It is sold")."""
-    get_or_404(session, Listing, listing_id).set_status(to)
+def change_status(
+    session: SessionDep,
+    listing_id: int,
+    to: Annotated[ListingStatus, Form()],
+    sold_price: Annotated[str, Form()] = "",
+):
+    """Only the status, not the text: "It is sold", with what was paid, and its undo."""
+    listing = get_or_404(session, Listing, listing_id)
+    listing.set_status(to)
+    listing.sold_price = None
+    if to == ListingStatus.SOLD:
+        with suppress(ValueError):
+            listing.sold_price = max(0.0, float(sold_price.replace(",", ".")))
     session.commit()
-    return redirect(f"/selling/listings/{listing_id}")
+    sold = "?sold=1" if to == ListingStatus.SOLD else ""
+    return redirect(f"/selling/listings/{listing_id}{sold}")
 
 
 @router.post("/listings/{listing_id}/delete")

@@ -18,6 +18,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
 
 from wardrobe import jobs, look
+from wardrobe.bought import decide
 from wardrobe.buying import best_offer
 from wardrobe.claude_code import look_label, usage_by_label
 from wardrobe.config import get_settings
@@ -28,13 +29,14 @@ from wardrobe.models import (
     Decision,
     Inspiration,
     InspirationPiece,
+    Item,
     LookStatus,
     PieceBase,
     Product,
 )
 from wardrobe.storage import NotAnImage, delete_media, save_image
 from wardrobe.url_import import AlreadyImported, URLImportError, import_from_url
-from wardrobe.web import RELOAD, SessionDep, from_htmx, get_or_404, redirect, templates
+from wardrobe.web import RELOAD, SessionDep, event, from_htmx, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/inspirations", tags=["inspirations"])
 
@@ -344,3 +346,35 @@ def delete_piece(session: SessionDep, piece_id: int):
     session.commit()
     delete_media(crop)
     return detail_url(inspiration_id)
+
+
+@router.post("/pieces/{piece_id}/owned")
+def own_piece(
+    request: Request,
+    session: SessionDep,
+    piece_id: int,
+    item_id: Annotated[str, Form()] = "",
+    to: Annotated[str, Form()] = "none",
+):
+    """ "I have this": the piece is an item of the owner. An empty item takes that back,
+    to the decision ``to`` it had before."""
+    piece = get_or_404(session, InspirationPiece, piece_id)
+    base, was = piece.base, piece.base.decision
+    undo = {"url": f"/inspirations/pieces/{piece_id}/owned"}
+    if item_id.isdigit():
+        item = get_or_404(session, Item, int(item_id))
+        decide(piece, Decision.BOUGHT)
+        base.owned_item_id = item.id
+        text = f"Marked as yours: {item.name}"
+        undo["values"] = {"item_id": "", "to": was.value or "none"}
+    else:
+        before = base.owned_item_id
+        decide(piece, Decision(to) if to in list(Decision) else Decision.NONE)
+        base.owned_item_id = None
+        text = f"Not yours after all: {base.name}"
+        undo["values"] = {"item_id": before or ""}
+    session.add(base)
+    session.commit()
+    if from_htmx(request):
+        return event("owned", piece=base.id, text=text, undo=undo)
+    return redirect(f"/inspirations/{piece.inspiration_id}#piece-{piece_id}")

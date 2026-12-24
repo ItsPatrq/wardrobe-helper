@@ -205,7 +205,12 @@ def worn_today(session: Session) -> Outfit | None:
 
 def from_inspiration(session: Session, inspiration: Inspiration) -> Outfit:
     """Recreate an inspiration look with the closest owned item for each piece."""
-    matches = similar_items(session, inspiration.pieces, limit=1)
+    matches = [
+        [piece.yours] if piece.yours else similar
+        for piece, similar in zip(
+            inspiration.pieces, similar_items(session, inspiration.pieces, limit=1), strict=True
+        )
+    ]
     chosen = list({best[0].id: best[0] for best in matches if best}.values())
     missing = sum(1 for best in matches if not best)
     outfit = Outfit(

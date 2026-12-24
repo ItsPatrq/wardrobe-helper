@@ -32,7 +32,7 @@ def test_chat_uses_full_context_and_keeps_history(client, session, fake_ai):
         "/stylist", data={"message": "What for a date?"}, follow_redirects=False
     ).headers["location"]
     page = client.get(location).text
-    assert 'href="/wardrobe/1">#1</a>' in page and "What for a date?" in page
+    assert 'href="/wardrobe/1">White tee</a>' in page and "What for a date?" in page
 
     system = fake_ai.calls[0]["system"]
     assert "#1 White tee" in system and "Sunday (5/5)" in system
@@ -54,5 +54,5 @@ def test_chat_without_ai_explains(client):
     assert "needs an AI provider" in client.get("/stylist").text
 
 
-def test_link_items_escapes_html():
+def test_link_items_escapes_html(client):
     assert str(link_items("<b>#3</b>")) == '&lt;b&gt;<a href="/wardrobe/3">#3</a>&lt;/b&gt;'

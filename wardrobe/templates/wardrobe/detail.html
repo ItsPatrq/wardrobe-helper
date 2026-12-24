@@ -3,8 +3,9 @@
 {% block title %}{{ item.name }}{% endblock %}
 {% block content %}
 {% set warning = 'Delete “%s”? This cannot be undone.' % item.name ~ (' It is in %d outfit%s, which will lose it.' % (outfits, '' if outfits == 1 else 's') if outfits else '') %}
+<p class="back"><a href="/wardrobe">← Wardrobe</a></p>
 <div class="detail">
-  <div class="look-hero">{% if item.photo %}<a href="/media/{{ item.photo }}" data-zoom title="See the photo large">{{ photo(item.photo, item.name) }}</a>{% else %}<a class="button secondary no-item-photo" href="/wardrobe/{{ item.id }}/edit">Add a photo</a>{% endif %}</div>
+  <div class="look-hero item-hero">{% if item.photo %}<a href="/media/{{ item.photo }}" data-zoom title="See the photo large">{{ photo(item.photo, item.name) }}</a><a class="small better-photo" href="/wardrobe/{{ item.id }}/edit" hidden>This photo is tiny. Add a better one</a>{% else %}<a class="button secondary no-item-photo" href="/wardrobe/{{ item.id }}/edit">Add a photo</a>{% endif %}</div>
   <div>
     <h1>{{ item.name }}</h1>
     <p class="muted">{% if item.status.value != 'owned' %}<strong>{{ {'listed': 'For sale', 'sold': 'Sold', 'gone': 'Given away'}[item.status.value] }}</strong> · {% endif %}{{ 'Worn %d×' % item.times_worn if item.times_worn else 'Never worn' }}{% if item.last_worn %}, last on {{ item.last_worn|long_date }}{% endif %}{% if outfits %} · in {{ outfits }} outfit{{ '' if outfits == 1 else 's' }}{% endif %}</p>

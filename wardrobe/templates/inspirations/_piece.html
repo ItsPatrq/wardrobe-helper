@@ -16,7 +16,9 @@
     {% elif piece.searched %}<span class="muted small">no offer to buy</span>
     {% else %}<span><span class="badge unsearched">not searched yet</span></span>{% endif %}
   </div>
-  {{ decision_buttons(piece) }}
+  {% set yours = piece.yours %}
+  {% if yours %}<div class="decisions"><a class="badge done" href="/wardrobe/{{ yours.id }}" aria-label="You have it: {{ yours.name }}">✓ You have it</a></div>
+  {% else %}{{ decision_buttons(piece) }}{% endif %}
   {% for job in piece_jobs %}{{ job_bar(job) }}{% endfor %}
   <details class="piece"{% if pieces|length == 1 %} open{% endif %}>
     <summary><span data-offers="{{ count }}">{{ '%d offer%s'|format(count, '' if count == 1 else 's') if count else 'Details and search' }}</span><span class="visually-hidden"> of {{ piece.name }}</span></summary>
@@ -29,10 +31,12 @@
         {% if piece.details %}<p class="muted small clamp" title="{{ piece.details }}">{{ piece.details }}</p>{% endif %}
         {{ best_facts(piece, best, original, cheapest) }}
         {% if piece.same_as %}<p class="small muted">Same piece as in <a href="/inspirations/{{ piece.same_as.inspiration_id }}#piece-{{ piece.same_as.id }}">another look</a>: searched once, offers shared.</p>{% endif %}
-        {% for item in piece.items %}<p><a class="badge done" href="/wardrobe/{{ item.id }}">In your wardrobe: {{ item.name }}</a></p>{% endfor %}
+        {% for item in ([yours] if yours else piece.items) %}<p class="small"><span class="ok">✓ In your wardrobe:</span> <a href="/wardrobe/{{ item.id }}">{{ item.name }}</a></p>{% endfor %}
       </div>
     </div>
 
+    {% set asked = matches[0] if matches and not yours and likely_same(piece, matches[0]) %}
+    {% if asked %}<div class="banner good is-yours">{{ item_photo(asked) }}<span><strong>Is this yours?</strong> {{ asked.name }}</span>{{ have_this(piece, asked) }}</div>{% endif %}
     {% if count >= 4 %}{{ offer_filters(piece) }}{% endif %}
     <p class="filtered-note muted small" hidden>No offer of this piece matches the filters above.</p>
     {% if piece.originals %}
@@ -51,9 +55,10 @@
     {% endif %}
     {{ turned_down(piece) }}
 
-    {% if matches %}
-    <div class="owned"><span class="muted">You already own:</span>
-      {% for item in matches %}<a class="row" href="/wardrobe/{{ item.id }}">{% if item.photo %}<img src="/media/{{ item.photo|thumb }}" alt="">{% endif %}{{ item.name }}</a>{% endfor %}
+    {% set others = [] if yours else matches|reject('eq', asked)|list %}
+    {% if others %}
+    <div class="owned"><span class="muted">Close to it in your wardrobe:</span>
+      <ul class="owned-list">{% for item in others %}<li><a class="row" href="/wardrobe/{{ item.id }}">{% if item.photo %}<img src="/media/{{ item.photo|thumb }}" alt="">{% endif %}{{ item.name }}</a>{{ have_this(piece, item) }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
 
@@ -67,7 +72,8 @@
       <summary>More: find it yourself, follow an offer, edit</summary>
       <div class="more-body">
         {{ coverage(piece) }}
-        {% if not piece.items %}<div class="row"><a class="button ghost small" href="/wardrobe/new?piece_id={{ piece.id }}">Add to my wardrobe</a></div>{% endif %}
+        {% if piece.base.owned_item_id %}<form method="post" action="/inspirations/pieces/{{ piece.id }}/owned" hx-post="/inspirations/pieces/{{ piece.id }}/owned" hx-swap="none"><button class="ghost small">I don't have this after all</button></form>{% endif %}
+        {% if not yours %}<div class="row"><a class="button ghost small" href="/wardrobe/new?piece_id={{ piece.id }}">Add to my wardrobe</a></div>{% endif %}
         {{ manual_search_panel(piece) }}
         {{ follow_offer(piece) }}
         <details class="edit">

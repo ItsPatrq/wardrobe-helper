@@ -240,6 +240,10 @@
   }
   document.addEventListener("rejected", offersChanged);
   document.addEventListener("restored", offersChanged);
+  document.addEventListener("owned", function (event) { // "I have this": also one fewer to decide
+    refresh(all("[data-refresh-head]"));
+    offersChanged(event);
+  });
 
   // ---- Photos open large; on a phone, a buy list row unfolds ----
   var zoom = document.getElementById("zoom");
@@ -299,6 +303,47 @@
     var button = event.target.closest("[data-replaces]");
     var field = button && document.getElementById(button.dataset.replaces);
     if (field && field.value !== field.defaultValue && !confirm("Replace the text you wrote?")) event.preventDefault();
+  });
+
+  // ---- Forms with a save bar: it appears with the first change, and leaving asks ----
+  all(".save-bar").forEach(function (bar) {
+    var form = bar.closest("form"), note = bar.querySelector("[data-unsaved]"), changed = false;
+    if (!note) return;
+    if ("whenChanged" in bar.dataset) bar.hidden = true;
+    form.addEventListener("input", function () {
+      changed = true;
+      bar.hidden = note.hidden = false;
+    });
+    form.addEventListener("submit", function () { changed = false; });
+    window.addEventListener("beforeunload", function (event) { if (changed) event.preventDefault(); });
+  });
+
+  // ---- A button that needs a field, or asks one more thing in a dialog ----
+  document.addEventListener("click", function (event) {
+    var needs = event.target.closest("[data-needs]"), field = needs && needs.form && needs.form.elements[needs.dataset.needs];
+    if (field && !(parseFloat(field.value) > 0)) {
+      event.preventDefault();
+      field.setCustomValidity(needs.dataset.needsText);
+      field.reportValidity();
+      field.addEventListener("input", function () { field.setCustomValidity(""); }, { once: true });
+    }
+    var asks = event.target.closest("[data-dialog]");
+    if (asks) {
+      event.preventDefault();
+      document.getElementById(asks.dataset.dialog).showModal();
+    }
+    if (event.target.closest("dialog [data-close]")) event.target.closest("dialog").close();
+  });
+
+  // ---- An item's small photo is shown up to three times its size ----
+  all(".item-hero img").forEach(function (image) {
+    function fit() {
+      if (!image.naturalWidth) return;
+      if (image.naturalWidth < 400) image.style.width = image.naturalWidth * 3 + "px";
+      document.querySelector(".better-photo").hidden = Math.max(image.naturalWidth, image.naturalHeight) >= 150;
+    }
+    if (image.complete) fit();
+    else image.addEventListener("load", fit);
   });
 
   // ---- Copy buttons ----

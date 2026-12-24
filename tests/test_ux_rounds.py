@@ -12,6 +12,7 @@ from wardrobe import db, jobs, limits, pricing
 from wardrobe.ai import AIError
 from wardrobe.bought import prefilled_item
 from wardrobe.buying import best_offer, buy_rows, grouped, summary
+from wardrobe.matching import likely_same, similar_items
 from wardrobe.models import (
     OWNER_GONE,
     BodyProfile,
@@ -191,7 +192,7 @@ def test_usage_of_a_window_that_was_reset_is_not_shown(client):
     assert (week["percent"], week["over"]) == (50, False)
 
 
-def test_apostrophes_in_chat_are_not_item_links():
+def test_apostrophes_in_chat_are_not_item_links(client):
     assert "/wardrobe/" not in link_items("friend's wedding")
     assert '<a href="/wardrobe/12">#12</a>' in link_items("wear #12")
 
@@ -632,7 +633,10 @@ def test_a_failed_look_is_called_failed_and_can_be_tried_again(client, session, 
     session.commit()
     client.post(f"/inspirations/{look.id}/analyze")
     job = jobs.all_jobs()[0]
-    assert (job.stage, job.title) == ("failed", "Your new look") and job.error
+    assert (job.stage, job.title) == (
+        "failed",
+        f"Your new look · {look.created_at:%H:%M}",
+    ) and job.error
     page = client.get("/searches").text
     assert f'action="/inspirations/{look.id}/shop"' in page and "Try again" in page
     assert "Search failed" in client.get("/").text
@@ -681,3 +685,95 @@ def test_home_warns_about_second_hand_finds_that_may_be_gone(client, session, ai
     session.commit()
     client.post(f"/buy/pieces/{piece.id}/decision", data={"to": "want"})
     assert "1 second-hand find may be gone: check it first" in client.get("/").text
+
+
+# ---- Round 7 ----
+
+
+def test_all_offers_can_be_searched_with_every_field_at_its_default(client, session, ai_on):
+    add_pieces(session, 2)
+    form = {"q": "", "promo": "", "category": "", "look": "", "shop": "", "sort": "newest"}
+    page = client.get("/shopping", params=form)
+    assert page.status_code == 200 and "2 offers" in page.text
+
+
+def test_a_wrong_address_gets_a_page_and_scripts_get_json(client):
+    page = client.get("/inspirations/abc", headers={"accept": "text/html"})
+    assert page.status_code == 422 and "That did not work" in page.text
+    assert client.get("/inspirations/abc").json()["detail"]
+    gone = client.get("/wardrobe/999", headers={"accept": "text/html"})
+    assert gone.status_code == 404 and "It was deleted" in gone.text
+
+
+def test_i_have_this_ends_the_search_for_a_piece(client, session, ai_on):
+    piece = add_pieces(session, 1)[0]
+    item = Item(name="Old tee", category=piece.category, color=piece.color or "white")
+    session.add(item)
+    session.commit()
+    url = f"/inspirations/pieces/{piece.id}/owned"
+    done = event_of(client.post(url, data={"item_id": item.id}, headers=HTMX))
+    session.expire_all()
+    assert piece.yours.name == "Old tee" and piece.decision == Decision.BOUGHT
+    look = f"/inspirations/{piece.inspiration_id}"
+    page = client.get(look).text
+    assert "You have it" in page and "I don&#39;t have this after all" not in page
+    assert "I don't have this after all" in page and 'class="chip decision want' not in page
+    assert "In your wardrobe ✓" in client.get("/buy?show=bought").text
+    client.post(f"/outfits/from-inspiration/{piece.inspiration_id}")
+    assert session.exec(select(Outfit)).one().items == [item]
+
+    client.post(done["undo"]["url"], data=done["undo"]["values"], headers=HTMX)
+    session.expire_all()
+    assert piece.yours is None and piece.decision == Decision.NONE
+    client.post(url, data={"item_id": item.id})
+    client.post(f"/wardrobe/{item.id}/delete")
+    session.expire_all()
+    assert piece.owned_item_id is None and client.get(look).status_code == 200
+
+
+def test_a_belt_is_no_match_for_sunglasses_of_its_colour(session):
+    glasses = InspirationPiece(name="Brown tortoiseshell sunglasses", category="accessory",
+                               color="brown", inspiration_id=1)  # fmt: skip
+    belt = Item(name="Brown leather belt", category="accessory", color="brown", material="leather")
+    session.add(belt)
+    session.commit()
+    assert similar_items(session, [glasses]) == [[]] and not likely_same(glasses, belt)
+    glasses.name = "Wide brown belts, two"
+    assert similar_items(session, [glasses]) == [[belt]] and likely_same(glasses, belt)
+
+
+def test_a_listing_needs_a_price_and_records_what_was_paid(client, session):
+    item = Item(name="Tee")
+    session.add(item)
+    session.commit()
+    client.post(f"/selling/items/{item.id}/listing", data={"title": "Tee", "price": ""})
+    listing = session.exec(select(Listing)).one()
+    url = f"/selling/listings/{listing.id}"
+    assert "no price yet" in client.get("/selling").text
+    page = client.post(url, data={"title": "My tee", "price": "", "status": "posted"}).text
+    session.refresh(listing)
+    assert "Set a price first" in page and listing.status == ListingStatus.DRAFT
+    assert listing.title == "My tee"
+    client.post(url, data={"title": "My tee", "price": "80", "status": "posted"})
+    page = client.post(f"{url}/status", data={"to": "sold", "sold_price": "65,50"}).text
+    assert "Marked as sold for 65.50" in page
+    client.post(f"{url}/status", data={"to": "posted"})
+    session.refresh(listing)
+    assert (listing.price, listing.sold_price) == (80, None)
+
+
+def test_selling_offers_something_to_pick_when_nothing_is_idle(client, session):
+    session.add_all([Item(name="Worn tee", times_worn=3), Item(name="New tee")])
+    session.commit()
+    page = client.get("/selling").text
+    assert "Pick something to sell" in page and page.index("New tee") < page.index("Worn tee")
+
+
+def test_only_the_same_garment_is_asked_about():
+    def same(name, colour, own, own_colour):
+        piece = InspirationPiece(name=name, color=colour, inspiration_id=1)
+        return likely_same(piece, Item(name=own, color=own_colour))
+
+    assert same("Black baseball cap", "black", "Faded cap with logo", "washed black")
+    assert not same("Light straight-leg sweatpants", "light grey", "Straight-leg jeans", "light")
+    assert not same("Navy cap", "navy", "Black cap", "black")

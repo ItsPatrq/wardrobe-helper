@@ -30,6 +30,6 @@
   <label>Favourite shops for alternatives <input name="favourite_shops" value="{{ profile.favourite_shops }}" placeholder="e.g. Zara, Reserved">
     <span class="muted small">Searched first when looking for alternatives and lookalikes (comma separated).</span></label>
   <label>Fit notes <textarea name="fit_notes" rows="2" placeholder="e.g. broad shoulders, prefer relaxed trousers">{{ profile.fit_notes }}</textarea></label>
-  <div class="sticky-actions card"><button>Save</button></div>
+  <div class="save-bar"{% if not starting() %} data-when-changed{% endif %}><button>Save</button><span class="muted small" data-unsaved hidden>Not saved yet</span></div>
 </form>
 {% endblock %}

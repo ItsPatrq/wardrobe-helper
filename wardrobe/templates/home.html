@@ -14,7 +14,7 @@
 {% block content %}
 {% set counts = summary.counts %}
 {% set starting = starting() %}
-{% if done == 'sizes' %}{{ flash('Sizes saved') }}{% elif done == 'item' %}{{ flash('Added. Your first outfit is ready' if idea and item_count == 3 else 'Added to your wardrobe') }}{% endif %}
+{% if done == 'sizes' %}{{ flash('Sizes saved') }}{% elif done == 'item' %}{{ flash('Added. Your first outfit is ready' if idea and item_count == 3 else 'Added to your wardrobe') }}{% elif done == 'items' %}{{ flash('Added. Outfit ideas are ready' if idea else 'Added to your wardrobe') }}{% endif %}
 <h1>{{ 'Start here' if starting else 'What next?' }}</h1>
 <div class="home{{ ' home-two' if wearing or idea or deals }}">
 <div class="home-main">
@@ -22,11 +22,15 @@
 <ol class="start">
   <li{% if sizes_known() %} class="done"{% endif %}><div><strong>Set your sizes</strong><span class="muted small">Shops are searched for these. One minute.</span></div>{% if not sizes_known() %}<a class="button" href="/profile">Set sizes</a>{% endif %}</li>
   <li{% if look_count %} class="done"{% endif %}><div><strong>Add a look you like</strong><span class="muted small">Every piece in the photo is searched in shops.</span></div>{% if not look_count %}{{ add_look('') }}{% endif %}</li>
-  <li{% if item_count >= 3 %} class="done"{% endif %}><div><strong>Add a few things you own</strong><span class="muted small">A top, trousers and shoes give the first outfit idea.</span></div>{% if item_count < 3 %}<a class="button secondary" href="/wardrobe/new">Add item</a>{% endif %}</li>
+  <li{% if item_count >= 3 %} class="done"{% endif %}><div><strong>Add a few things you own</strong><span class="muted small">A top, trousers and shoes give the first outfit idea.</span></div>{% if item_count < 3 %}<div class="row"><a class="button" href="/wardrobe/import">Add many photos</a><a class="button secondary" href="/wardrobe/new">Add one item</a></div>{% endif %}</li>
 </ol>
 {% endif %}
 {% if look_count %}{{ add_look('Add a look you like') }}{% endif %}
 <ul class="todo">
+  {% set fresh = new_items() %}
+  {% if fresh %}
+  <li><a href="/wardrobe/import/check"><span class="todo-text"><strong>{{ fresh }} new item{{ '' if fresh == 1 else 's' }} to check</strong><span>Look at the kind, name and size, then add {{ 'it' if fresh == 1 else 'them' }}</span></span></a></li>
+  {% endif %}
   {% if counts.open %}
   <li><a href="/buy/decide"><span class="todo-text"><strong>{{ counts.open }} piece{{ '' if counts.open == 1 else 's' }} to decide</strong><span>One at a time: want it, skip it, or later</span></span><span class="todo-thumbs">{% for row in waiting %}<img src="/media/{{ row.piece.crop }}" alt="">{% endfor %}</span></a></li>
   {% endif %}
@@ -39,7 +43,7 @@
   <li><a href="{{ finished.href }}"><span class="todo-text"><strong>{{ 'Search failed' if finished.error else 'Search finished' }}</strong><span>{{ finished.title }}{% if finished.error %}: {{ finished.error|truncate(80) }}{% endif %}</span></span></a></li>
   {% endif %}
   {% if not idea and not wearing and not starting %}
-  <li><a href="/wardrobe/new"><span class="todo-text"><strong>Add what you own</strong><span>{% if item_count %}An outfit idea needs a top, trousers and shoes for this season{% else %}A top, trousers and shoes give the first outfit idea{% endif %}</span></span></a></li>
+  <li><a href="/wardrobe/import"><span class="todo-text"><strong>Add what you own</strong><span>{% if item_count %}An outfit idea needs a top, trousers and shoes for this season{% else %}A top, trousers and shoes give the first outfit idea{% endif %}</span></span></a></li>
   {% endif %}
   {% if summary.unfound %}
   <li><a href="/buy/unfound"><span class="todo-text"><strong>{{ summary.unfound }} not found yet</strong><span>Search deeper for the ones you care about</span></span></a></li>

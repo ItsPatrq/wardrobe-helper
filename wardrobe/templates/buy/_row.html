@@ -26,7 +26,7 @@
   <div class="buy-decide">
     {{ decision_buttons(piece) }}
     {% if row.decision.value == 'bought' %}
-    {% if piece.items %}<a class="small" href="/wardrobe/{{ piece.items[0].id }}">In your wardrobe ✓</a>
+    {% if piece.yours %}<a class="small" href="/wardrobe/{{ piece.yours.id }}">In your wardrobe ✓</a>
     {% else %}<a class="button secondary small" href="/wardrobe/new?{{ 'product_id=%d'|format(p.id) if p else 'piece_id=%d'|format(piece.id) }}">Add to wardrobe</a>{% endif %}
     {% endif %}
     <button type="button" class="ghost buy-toggle" aria-expanded="false" aria-label="More about {{ piece.name }}">More</button>

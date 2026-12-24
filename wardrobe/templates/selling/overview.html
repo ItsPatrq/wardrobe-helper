@@ -12,7 +12,7 @@
 <h2>Your listings</h2>
 <ul class="item-rows">
   {% for l in listings %}
-  <li><a href="/selling/listings/{{ l.id }}">{{ item_photo(l.item) }}<span><strong>{{ l.title or l.item.name }}</strong><span class="muted small">{{ money(l.price, l.currency) }}{% if l.platform %} · {{ l.platform }}{% endif %}</span></span><span class="tag{{ ' good' if l.status.value == 'sold' }}">{{ {'draft': 'draft', 'posted': 'for sale', 'sold': 'sold', 'withdrawn': 'taken down'}[l.status.value] }}</span></a></li>
+  <li><a href="/selling/listings/{{ l.id }}">{{ item_photo(l.item) }}<span><strong>{{ l.title or l.item.name }}</strong><span class="muted small">{% set asked = l.sold_price or l.price %}{{ money(asked, l.currency) if asked else 'no price yet' }}{% if l.platform %} · {{ l.platform }}{% endif %}</span></span><span class="tag{{ ' good' if l.status.value == 'sold' }}">{{ {'draft': 'draft', 'posted': 'for sale', 'sold': 'sold', 'withdrawn': 'taken down'}[l.status.value] }}</span></a></li>
   {% endfor %}
 </ul>
 {% endif %}
@@ -31,7 +31,7 @@
 {% set idle = items|selectattr('0.idle_days', 'ge', 60)|list %}
 {% set rest = items|rejectattr('0.idle_days', 'ge', 60)|list %}
 {% if idle %}<p class="muted small">Not worn for 2 months or more, longest first.</p>{{ item_rows(idle) }}
-{% else %}<p class="muted">Nothing here has been unworn for 2 months.</p>{% endif %}
-{% if rest %}<details class="more-fields"><summary>Everything else you own ({{ rest|length }})</summary>{{ item_rows(rest) }}</details>{% endif %}
+{% elif rest %}<p class="muted small">Pick something to sell: what you never wore comes first.</p>{{ item_rows(rest) }}{% endif %}
+{% if idle and rest %}<details class="more-fields"><summary>Everything else you own ({{ rest|length }})</summary>{{ item_rows(rest) }}</details>{% endif %}
 {% endif %}
 {% endblock %}

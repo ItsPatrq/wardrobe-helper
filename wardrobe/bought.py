@@ -64,6 +64,8 @@ def decide(piece: InspirationPiece, decision: Decision) -> None:
     all its offers; taking that back resumes the ones that were checked before."""
     base = piece.base
     base.decision = decision
+    if decision != Decision.BOUGHT:
+        base.owned_item_id = None
     for product in base.products:
         if decision == Decision.BOUGHT:
             mark_bought(product)

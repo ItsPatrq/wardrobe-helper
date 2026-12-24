@@ -77,7 +77,7 @@ def overview(
     size: bool = False,
     checked: bool = False,
     category: str = "",
-    look_id: Annotated[int | None, Query(alias="look")] = None,
+    look: str = "",
     shop: str = "",
     domain_name: Annotated[str, Query(alias="domain")] = "",
     q: str = "",
@@ -90,6 +90,7 @@ def overview(
             select(Product).options(selectinload(Product.piece), selectinload(Product.history))
         )
     )
+    look_id = int(look) if look.isdigit() else None  # "" is "All looks"
     filters = {
         "promo": promo, "size": size, "checked": checked, "category": category, "look": look_id,
         "shop": shop, "domain": domain_name, "q": q.strip(), "rejected": rejected,
