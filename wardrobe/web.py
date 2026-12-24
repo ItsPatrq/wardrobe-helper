@@ -170,13 +170,13 @@ def days_ago(moment) -> str:
 
 
 def price_chart(product, width: int = 560, height: int = 180) -> dict | None:
-    """Points and guide lines for a product's price history chart (None below 2 points).
+    """Points and guide lines for a product's price history chart (None below 2 prices).
 
     The 30-day lowest the discount is judged by is drawn as a dashed line: a "sale"
     price above it is a raised regular price, visible at a glance.
     """
     history = product.readings
-    if len(history) < 2:
+    if len({p.price for p in history}) < 2:  # nothing to see in a flat line
         return None
     reference = product.promo_reference
     values = [p.price for p in history] + ([reference[0]] if reference else [])
@@ -212,7 +212,47 @@ def price_chart(product, width: int = 560, height: int = 180) -> dict | None:
     }
 
 
+def price_verdict(product) -> tuple[str, str]:
+    """One sentence on whether the price is a good one: (kind, text)."""
+
+    def money(value: float) -> str:
+        return format_money(value, product.currency)
+
+    def day(moment) -> str:
+        return f"{moment.day} {moment:%b}"
+
+    if product.price is None:
+        return "unknown", "No price yet: open the shop to see it."
+    if product.promo:
+        reference, source = product.promo_reference
+        if product.promo == "real":
+            saved = reference - product.price
+            return "real", (
+                f"Real deal: {money(saved)} ({saved / reference:.0%}) below the 30-day lowest, "
+                f"{money(reference)}, {source}."
+            )
+        return "inflated", (
+            f"Not a discount: it was {money(reference)} within the 30 days before ({source})."
+        )
+    if product.discount_percent:
+        return "unknown", (
+            f"Shown as {product.discount_percent}% off, but there is no 30-day price to "
+            "judge it by."
+        )
+    read = [p for p in product.readings if p.verified]
+    if len(read) < 2:
+        seen = "checked once" if read else "the price was only reported by a search"
+        return "unknown", f"Can't tell yet: {seen}."
+    if len({p.price for p in read}) == 1:
+        return "steady", f"Same price since {day(read[0].checked_at)} ({len(read)} checks)."
+    low = min(read, key=lambda p: p.price)
+    if product.price <= low.price:
+        return "steady", f"The lowest of {len(read)} checks since {day(read[0].checked_at)}."
+    return "steady", f"It was {money(low.price)} on {day(low.checked_at)}, the lowest seen."
+
+
 templates.env.globals.update(
+    price_verdict=price_verdict,
     price_chart=price_chart,
     wardrobe_count=wardrobe_count,
     best_offer=best_offer,

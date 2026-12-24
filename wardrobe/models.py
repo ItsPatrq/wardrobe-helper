@@ -274,6 +274,7 @@ class InspirationPiece(PieceBase, table=True):
     searched_with: str = ""  # mode of the last product search: "quick" or "thorough"
     rejected_urls: str = ""  # offers the owner turned down (one per line); never offered again
     decision: Decision = Decision.NONE  # buy list choice; read through ``base``
+    chosen_id: int | None = None  # offer the owner picked over the one the app ranks best
     # A piece identical to one in another look reuses that piece's offers instead of being
     # searched again (a white tank top is searched once, however many looks wear it).
     same_as_id: int | None = Field(
@@ -380,6 +381,7 @@ class Product(SQLModel, table=True):
     title: str = ""
     shop: str = ""
     image_url: str = ""
+    photo: str | None = None  # our own copy of that image (listings vanish, shops block it)
     currency: str = ""
     price: float | None = None
     regular_price: float | None = None  # pre-sale price, when the shop shows one

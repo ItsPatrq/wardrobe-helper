@@ -48,9 +48,11 @@ def rank(product: Product) -> float:
 
 
 def best_offer(piece: InspirationPiece) -> Product | None:
-    """The offer to buy for this piece, or None when nothing buyable was found."""
+    """The offer to buy for this piece: the one the owner picked, else the best ranked;
+    None when nothing buyable was found."""
     offers = [p for p in piece.offers() if p.buyable]
-    return min(offers, key=rank) if offers else None
+    picked = next((p for p in offers if p.id == piece.base.chosen_id), None)
+    return picked or (min(offers, key=rank) if offers else None)
 
 
 @dataclass
@@ -131,26 +133,48 @@ DECISION_FILTERS = {
 }
 
 
-def shown_in(rows: list[BuyRow], show: str) -> list[BuyRow]:
+def shown_in(rows: list[BuyRow], show: str, size: bool = False) -> list[BuyRow]:
     """The rows of one tab. Undecided pieces are listed only when there is something to
-    decide on, an offer that can be bought; the others are under "not found yet"."""
+    decide on, an offer that can be bought; the others are under "not found yet".
+    ``size``: only those with an offer confirmed in the owner's size."""
     wanted = DECISION_FILTERS.get(show, DECISION_FILTERS["open"])
     return [
         row
         for row in rows
-        if row.decision in wanted and (row.best or row.decision != Decision.NONE)
+        if row.decision in wanted
+        and (row.best or row.decision != Decision.NONE)
+        and (not size or (row.best and row.best.in_my_size))
     ]
 
 
-def summary(rows: list[BuyRow]) -> dict:
+def summary(rows: list[BuyRow], size: bool = False) -> dict:
     """Tab counts, and what the pieces marked "want" cost."""
     want = shown_in(rows, "want")
     return {
-        "counts": {name: len(shown_in(rows, name)) for name in DECISION_FILTERS},
+        "counts": {name: len(shown_in(rows, name, size)) for name in DECISION_FILTERS},
         "want_total": total(want),
         "want_ready": sum(row.ready for row in want),
         "unfound": len(unfound(rows)),
     }
+
+
+def to_decide(
+    rows: list[BuyRow],
+    category: str = "",
+    size: bool = False,
+    max_price: float | None = None,
+    look: int | None = None,
+) -> list[BuyRow]:
+    """The queue of decide mode: what can be ordered with the least doubt comes first
+    (size and price confirmed, then the price only), newest looks first within that."""
+    chosen = [
+        row
+        for row in shown_in(rows, "open", size)
+        if (not category or row.piece.category == category)
+        and (max_price is None or row.best.local_total <= max_price)
+        and (look is None or look in [i.id for i in row.looks])
+    ]
+    return sorted(chosen, key=lambda r: 0 if r.ready else 1 if r.best.verified else 2)
 
 
 def grouped(rows: list[BuyRow], by: str) -> list[tuple[str, list[BuyRow]]]:

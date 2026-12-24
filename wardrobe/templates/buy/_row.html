@@ -1,21 +1,21 @@
-{% from "_macros.html" import product_price, product_photo, size_badge, check_flag, delivery, decision_buttons %}
+{% from "_macros.html" import product_price, offer_image, piece_image, size_badge, check_flag, delivery, decision_buttons %}
 {% set p = row.best %}{% set piece = row.piece %}
 {% set look_href = '/inspirations/%d#piece-%d'|format(row.looks[0].id, piece.id) %}
 <li class="buy-row" id="buy-{{ piece.id }}" data-decided="{{ row.decision.value or 'none' }}" data-refresh-piece="{{ piece.id }}" data-refresh-url="/buy/pieces/{{ piece.id }}/row">
-  <a class="buy-compare" href="{{ look_href }}" aria-label="{{ piece.name }}: open the look">
-    <figure>{% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="" loading="lazy">{% else %}<span class="crop"></span>{% endif %}<figcaption>Your look</figcaption></figure>
-    <figure>{% if p and p.image_url %}<img class="crop" src="{{ p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'), {className: 'crop none', textContent: 'no photo'}))">{% else %}<span class="crop none">no photo</span>{% endif %}<figcaption>This offer</figcaption></figure>
-  </a>
+  <div class="buy-compare">
+    <figure class="buy-extra">{{ piece_image(piece) }}<figcaption>Your look</figcaption></figure>
+    {% if p %}<figure><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open this offer at {{ p.shop }}">{{ offer_image(p) }}</a><figcaption class="buy-extra">This offer</figcaption></figure>{% endif %}
+  </div>
   <div class="buy-piece">
-    <a class="buy-name" href="{{ look_href }}">{{ piece.name }}</a>
-    <span class="muted small">{{ piece.category.value }}{% if row.looks|length > 1 %} · in {{ row.looks|length }} looks{% endif %}</span>
+    <h3 class="buy-name"><a href="{{ look_href }}">{{ piece.name }}</a></h3>
+    <span class="muted small buy-extra">{{ piece.category.value }}{% if row.looks|length > 1 %} · in {{ row.looks|length }} looks{% endif %}</span>
   </div>
   {% if p %}
   <div class="buy-offer">
-    <span class="row"><span class="price">{{ product_price(p) }}</span> <span class="muted small">{{ delivery(p) }}</span> {{ size_badge(p) }}</span>
-    <a class="buy-title" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }} ↗</a>
-    <span class="flags small"><span>{{ p.shop }}{% if p.match == Match.SECOND_HAND %} · second-hand, found {{ p.created_at|days_ago }}{% elif p.match == Match.EXACT %} · the original{% endif %}</span> {{ check_flag(p) }}</span>
-    <span class="buy-links small">
+    <span class="row"><span class="price">{{ product_price(p) }}</span> <span class="muted small">{{ delivery(p) }}</span> {{ size_badge(p) }}{% if piece.chosen_id == p.id %} <span class="tag">your pick</span>{% endif %}</span>
+    <a class="buy-title buy-extra" href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }} ↗</a>
+    <span class="flags small buy-extra"><span>{{ p.shop }}{% if p.match == Match.SECOND_HAND %} · second-hand, found {{ p.created_at|days_ago }}{% elif p.match == Match.EXACT %} · the original{% endif %}</span> {{ check_flag(p) }}</span>
+    <span class="buy-links small buy-extra">
       <form method="post" action="/shopping/products/{{ p.id }}/reject" hx-post="/shopping/products/{{ p.id }}/reject" hx-swap="none"><button class="linkish">Not like the photo</button></form>
       {% if row.offers > 1 %}<a href="{{ look_href }}">{{ row.offers - 1 }} more offer{{ '' if row.offers == 2 else 's' }}</a>{% endif %}
     </span>
@@ -29,5 +29,6 @@
     {% if piece.items %}<a class="small" href="/wardrobe/{{ piece.items[0].id }}">In your wardrobe ✓</a>
     {% else %}<a class="button secondary small" href="/wardrobe/new?{{ 'product_id=%d'|format(p.id) if p else 'piece_id=%d'|format(piece.id) }}">Add to wardrobe</a>{% endif %}
     {% endif %}
+    <button type="button" class="ghost buy-toggle" aria-expanded="false" aria-label="More about {{ piece.name }}">More</button>
   </div>
 </li>

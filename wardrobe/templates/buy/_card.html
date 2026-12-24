@@ -1,0 +1,39 @@
+{% from "_macros.html" import product_price, offer_image, piece_image, size_badge, check_flag, delivery, money %}
+{% set p = row.best %}{% set piece = row.piece %}{% set look = row.looks[0] %}
+{% set url = '/buy/pieces/%d'|format(piece.id) %}
+<article class="dk-card" data-piece="{{ piece.id }}" data-price="{{ p.local_total if p else 0 }}" aria-labelledby="dk-name">
+  <div class="dk-photos">
+    <figure>{{ piece_image(piece) }}<figcaption>Your look</figcaption></figure>
+    <figure>{% if p %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open this offer at {{ p.shop }}">{{ offer_image(p) }}</a>{% else %}<span class="oimg"></span>{% endif %}<figcaption>This offer</figcaption></figure>
+  </div>
+  <div class="dk-info">
+    <h1 id="dk-name" tabindex="-1">{{ piece.name }}</h1>
+    <p class="muted small">from <a href="/inspirations/{{ look.id }}#piece-{{ piece.id }}">{{ look.title or 'Untitled look' }}</a>{% if row.looks|length > 1 %} and {{ row.looks|length - 1 }} more{% endif %}</p>
+    {% if p %}
+    <p class="row"><span class="price">{{ product_price(p) }}</span> <span class="muted small">{{ delivery(p) }}</span> {{ size_badge(p) }}{% if piece.chosen_id == p.id %} <span class="tag">your pick</span>{% endif %}</p>
+    <a class="buy-title" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" data-act="open">{{ p.title or p.url }} ↗</a>
+    <p class="flags small"><span>{{ p.shop }}{% if p.match == Match.SECOND_HAND %} · second-hand, found {{ p.created_at|days_ago }}{% elif p.match == Match.EXACT %} · the original{% endif %}</span> {{ check_flag(p) }}</p>
+    {% else %}
+    <p>No offer left that you can buy. Skip it, or keep it for a deeper search.</p>
+    {% endif %}
+    <div class="buy-links small">
+      {% if p %}<form method="post" action="/shopping/products/{{ p.id }}/reject"><button class="linkish" data-act="reject">Not like the photo</button></form>{% endif %}
+      {% set others = piece.offers()|selectattr('buyable')|list %}
+      {% if others|length > 1 %}<button type="button" class="linkish" data-act="offers" aria-expanded="false" aria-controls="dk-offers">{{ others|length - 1 }} more offer{{ '' if others|length == 2 else 's' }}</button>{% endif %}
+      <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="bought"><button class="linkish" data-act="bought">Bought it</button></form>
+    </div>
+    {% if others|length > 1 %}
+    <div class="dk-offers" id="dk-offers" hidden>
+      {% for o in others[:24] %}
+      <form method="post" action="{{ url }}/choose"><input type="hidden" name="product_id" value="{{ o.id }}">
+        <button class="dk-offer" data-act="choose" aria-pressed="{{ 'true' if o.id == p.id else 'false' }}" title="{{ o.title }}">{{ offer_image(o) }}<strong>{{ money(o.local_total, settings().currency) }}</strong><span>{{ o.shop }}</span></button></form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="dk-actions">
+    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="skip"><button class="secondary" data-act="skip">Skip <kbd>S</kbd></button></form>
+    <button type="button" class="secondary" data-act="later">Later <kbd>L</kbd></button>
+    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="want"><button data-act="want">Want <kbd>W</kbd></button></form>
+  </div>
+</article>

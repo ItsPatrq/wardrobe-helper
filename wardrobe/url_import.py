@@ -9,9 +9,11 @@ Twitter card / schema.org image tags. A link that points straight at an image wo
 import io
 import json
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field
+from typing import BinaryIO
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
@@ -205,7 +207,12 @@ def read_link(url: str, client: httpx.Client) -> LinkedPost:
     return found
 
 
-def download_image(url: str, client: httpx.Client, folder: str = "inspirations") -> str:
+def download_image(
+    url: str,
+    client: httpx.Client,
+    folder: str = "inspirations",
+    save: Callable[[BinaryIO, str], str] = save_file,
+) -> str:
     """Download one image, normalise it and store it in ``folder`` of the media directory."""
     with client.stream("GET", url) as response:
         response.raise_for_status()
@@ -217,7 +224,7 @@ def download_image(url: str, client: httpx.Client, folder: str = "inspirations")
                 raise URLImportError("The image is too large (over 20 MB)")
     data.seek(0)
     try:
-        return save_file(data, folder)
+        return save(data, folder)
     except NotAnImage as exc:
         raise URLImportError(f"{url} is not a readable image") from exc
 

@@ -53,6 +53,14 @@ def create_app() -> FastAPI:
     app.include_router(searches.router)
     app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
 
+    @app.middleware("http")
+    async def fresh_pages(request, call_next):
+        """Pages show decisions and prices: going back must not bring up an old copy."""
+        response = await call_next(request)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/health")
     async def health():
         return {"status": "ok"}

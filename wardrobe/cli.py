@@ -63,7 +63,7 @@ def shop_the_look(session, inspirations, ai, label: str) -> None:
             products = sum(len(piece.products) for piece in inspiration.pieces)
             outcome = f"{len(inspiration.pieces)} pieces, {products} products"
             if total := look_total(inspiration):
-                outcome += f", whole look from {total.cheapest:.2f} {total.currency}"
+                outcome += f", whole look from {total.best:.2f} {total.currency}"
             if inspiration.status_detail:
                 outcome += f" ({inspiration.status_detail})"
         print(f"{label} as inspiration #{inspiration.id} — {outcome}")

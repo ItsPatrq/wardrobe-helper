@@ -41,8 +41,8 @@ def offer(piece, url, price, **extra):
     return Product(url=url, piece_id=piece.id, price=price, currency="PLN", **extra)
 
 
-def tee():
-    return InspirationPiece(name="White tee", category=Category.TOP, sources_checked="Allegro")
+def tee(name="White tee"):
+    return InspirationPiece(name=name, category=Category.TOP, sources_checked="Allegro")
 
 
 # ---- Buy list ----
@@ -71,19 +71,19 @@ def test_buy_list_shows_each_piece_once_and_records_decisions(client, session, a
     assert page.count('id="buy-') == 1 and "in 2 looks" in page
     assert "100.00 PLN" in page
 
-    client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "want"})
+    client.post(f"/buy/pieces/{first.id}/decision", data={"to": "want"})
     session.refresh(first)
     assert first.decision == Decision.WANT
     assert 'id="buy-' not in client.get("/buy").text  # decided: not on "to decide" any more
     assert 'id="buy-' in client.get("/buy?show=want").text
 
-    client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "bought"})
+    client.post(f"/buy/pieces/{first.id}/decision", data={"to": "bought"})
     session.expire_all()
     assert session.exec(select(Product)).one().tracked is False  # bought: no more checks
     assert 'id="buy-' not in client.get("/buy").text  # "to decide" hides bought pieces
     assert 'id="buy-' in client.get("/buy?show=bought").text
 
-    client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "bought"})  # undo
+    client.post(f"/buy/pieces/{first.id}/decision", data={"to": "none"})  # undo
     session.expire_all()
     assert session.get(InspirationPiece, first.id).decision == Decision.NONE
 

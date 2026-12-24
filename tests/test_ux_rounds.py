@@ -1,5 +1,6 @@
 """Design review rounds: decisions in place, undo, honest prices, finding looks again."""
 
+import io
 import json
 import time
 
@@ -39,7 +40,7 @@ def test_a_decision_answers_htmx_with_what_changed_and_how_to_undo_it(client, se
     session.commit()
     url = f"/buy/pieces/{piece.id}/decision"
     on_buy = HTMX | {"HX-Current-URL": "http://x/buy"}
-    done = event_of(client.post(url, data={"decision": "bought"}, headers=on_buy))
+    done = event_of(client.post(url, data={"to": "bought"}, headers=on_buy))
     assert done["value"] == "bought" and "White tee" in done["text"]
     assert done["link"]["href"].startswith("/wardrobe/new?product_id=")
     assert done["summary"]["counts"] == {"open": 0, "want": 0, "bought": 1, "skip": 0, "all": 1}
@@ -71,7 +72,7 @@ def test_turning_an_offer_down_on_the_buy_list_shows_the_next_best(client, sessi
     assert down["piece"] == piece.id and down["undo"]["url"].endswith("/restore")
     row = client.get(f"/buy/pieces/{piece.id}/row").text
     assert "Right tee" in row and "Wrong tee" not in row
-    assert "Right tee" in client.get(f"/inspirations/pieces/{piece.id}/summary").text
+    assert "Right tee" in client.get(f"/inspirations/{piece.inspiration_id}").text
 
 
 def test_adding_a_bought_offer_to_the_wardrobe_marks_the_piece_bought(client, session, ai_on):
@@ -187,3 +188,122 @@ def test_listing_title_does_not_repeat_the_brand(client, session):
     session.commit()
     item = session.exec(select(Item)).one()
     assert "Levi&#39;s Levi&#39;s" not in client.get(f"/selling/items/{item.id}/listing").text
+
+
+# ---- Round 2 ----
+
+
+def test_sending_a_decision_twice_does_not_reverse_it(client, session, ai_on):
+    piece = add_look(session, tee()).pieces[0]
+    session.add(offer(piece, "https://a.pl/1", 50.0))
+    session.commit()
+    for _ in range(2):
+        event_of(client.post(f"/buy/pieces/{piece.id}/decision", data={"to": "skip"}, headers=HTMX))
+    session.expire_all()
+    assert session.get(InspirationPiece, piece.id).decision == Decision.SKIP
+    page = client.get("/buy?show=skip")
+    assert 'name="to" value="none"' in page.text  # pressing the chosen one takes it back
+    assert page.headers["cache-control"] == "no-store"  # Back never shows old decisions
+
+
+def add_pieces(session, count: int) -> list[InspirationPiece]:
+    pieces = add_look(session, *(tee(name=f"Tee {n}") for n in range(count))).pieces
+    session.add_all(offer(p, f"https://a.pl/{p.id}", 10.0 + p.id) for p in pieces)
+    session.commit()
+    return pieces
+
+
+def test_buy_list_pages_survive_decisions_made_in_between(client, session, ai_on):
+    pieces = add_pieces(session, 33)
+    first = client.get("/buy").text
+    assert first.count('class="buy-row"') == 30
+    last = pieces[29].id
+    client.post(f"/buy/pieces/{last}/decision", data={"to": "skip"})
+    rest = client.get(f"/buy?after={last}", headers=HTMX).text
+    assert rest.count('class="buy-row"') == 3 and "<html" not in rest
+
+
+def test_decide_mode_queue_filters_and_batch(client, session, ai_on):
+    pieces = add_pieces(session, 3)
+    sure = session.exec(select(Product).where(Product.piece_id == pieces[2].id)).one()
+    sure.in_my_size = sure.verified = True
+    session.commit()
+    page = client.get("/buy/decide").text
+    assert f'data-queue="[{pieces[2].id}, {pieces[0].id}, {pieces[1].id}]"' in page
+    assert f'data-queue="[{pieces[2].id}]"' in client.get("/buy/decide?size=1").text
+    cheap = client.get(f"/buy/decide?max={10 + pieces[0].id}").text
+    assert f'data-queue="[{pieces[0].id}]"' in cheap
+    assert "Nothing left with this filter" in client.get("/buy/decide?category=shoes").text
+    ids = [p.id for p in pieces]
+    client.post("/buy/decisions", data={"piece_id": ids, "to": "skip"})
+    assert "Everything is decided" in client.get("/buy/decide").text
+    client.post("/buy/decisions", data={"piece_id": ids, "to": "none"})
+    assert "1 of 3" in client.get("/buy/decide").text
+
+
+def test_the_owner_can_pick_another_offer_than_the_best_ranked(client, session, ai_on):
+    piece = add_look(session, tee()).pieces[0]
+    session.add_all([offer(piece, "https://a.pl/1", 50.0, title="Cheap tee"),
+                     offer(piece, "https://a.pl/2", 90.0, title="Nicer tee")])  # fmt: skip
+    session.commit()
+    ids = {p.title: p.id for p in session.exec(select(Product))}
+    client.post(f"/buy/pieces/{piece.id}/choose", data={"product_id": ids["Nicer tee"]})
+    row = client.get(f"/buy/pieces/{piece.id}/row").text
+    assert "Nicer tee" in row and "your pick" in row
+    assert "Buy this one instead" in client.get(f"/shopping/products/{ids['Cheap tee']}").text
+    client.post(f"/buy/pieces/{piece.id}/choose", data={"product_id": ids["Cheap tee"]})
+    session.expire_all()
+    assert session.get(InspirationPiece, piece.id).chosen_id is None  # back to the ranking
+
+
+def test_offer_photos_are_kept_and_removed_with_the_offer(client, session, monkeypatch):
+    import httpx
+    from PIL import Image
+
+    from wardrobe import offer_photos, pricing
+    from wardrobe.storage import media_file
+
+    picture = io.BytesIO()
+    Image.new("RGB", (900, 1200), "red").save(picture, "PNG")
+    replies = {"/ok.png": httpx.Response(200, content=picture.getvalue(),
+                                         headers={"content-type": "image/png"})}  # fmt: skip
+    shop = httpx.MockTransport(lambda r: replies.get(r.url.path, httpx.Response(404)))
+    monkeypatch.setattr(pricing, "http_client", lambda *a: httpx.Client(transport=shop))
+    good = Product(url="https://a.pl/1", image_url="https://a.pl/ok.png")
+    gone = Product(url="https://a.pl/2", image_url="https://a.pl/gone.png")
+    session.add_all([good, gone])
+    session.commit()
+    assert offer_photos.keep(session, [good, gone]) == 1
+    copy = media_file(good.photo)
+    assert copy.exists() and max(Image.open(copy).size) <= 480 and gone.photo is None
+    session.delete(good)
+    session.commit()
+    assert not copy.exists()
+
+
+def test_price_verdict_says_it_in_one_sentence(session, ai_on):
+    from wardrobe.web import price_verdict
+
+    def product(*prices, **fields):
+        points = [PricePoint(price=p, currency="PLN", verified=True) for p in prices]
+        return Product(url="u", price=prices[-1], currency="PLN", history=points, **fields)
+
+    assert price_verdict(product(50.0)) == ("unknown", "Can't tell yet: checked once.")
+    assert "Same price since" in price_verdict(product(50.0, 50.0))[1]
+    kind, text = price_verdict(product(80.0, regular_price=120.0, lowest_30d=100.0))
+    assert kind == "real" and "(20%) below the 30-day lowest" in text
+    assert price_verdict(product(80.0, regular_price=120.0, lowest_30d=70.0))[0] == "inflated"
+
+
+def test_home_says_what_to_do_next(client, session, ai_on):
+    pieces = add_pieces(session, 2)
+    client.post(f"/buy/pieces/{pieces[0].id}/decision", data={"to": "want"})
+    page = client.get("/").text
+    assert "1 piece to decide" in page and "1 wanted" in page and "Add what you own" in page
+
+
+def test_a_small_piece_is_cut_out_with_its_surroundings():
+    from wardrobe.inspirations import crop_span
+
+    assert crop_span(0.5, 0.52, 1000) == (410, 610)  # a ring: 20 px grows to 200
+    assert crop_span(0.0, 0.01, 1000)[0] == 0 and crop_span(0.2, 0.8, 1000) == (152, 848)

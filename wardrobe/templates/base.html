@@ -8,7 +8,9 @@
   <script src="{{ url_for('static', path='htmx-2.0.4.min.js') }}" defer></script>
   <script src="{{ url_for('static', path='app.js') }}?v={{ asset_version() }}" defer></script>
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
+  <script>document.documentElement.classList.add("js")</script>
+  {% block topbar %}
   <header class="topbar">
     <a class="brand" href="/">Wardrobe Helper</a>
     <nav aria-label="Main">
@@ -32,14 +34,17 @@
       {% set running = active_searches() %}
       <a class="searches-link{{ ' busy' if running }}{{ ' active' if request.url.path.startswith('/searches') }}" href="/searches" title="Running searches">{% if running %}<span class="spinner"></span>{{ running }} running{% else %}Searches{% endif %}</a>
       {% for u in plan_usage() %}
-      <a class="plan" href="/searches" title="{% if u.over %}The {{ '5-hour window' if u.name == '5 h' else 'weekly limit' }} was reset since the last search{% else %}Claude plan: {{ u.percent }}% of the {{ 'current 5-hour window' if u.name == '5 h' else 'weekly limit' }} used{% if u.resets %}, resets in {{ u.resets }}{% endif %}{% endif %}"><span class="plan-name">{{ u.name }}</span><span class="meter"><span style="width: {{ u.percent }}%"></span></span><span class="plan-value">{{ u.percent }}%</span></a>
+      <a class="plan{{ ' high' if u.percent >= 80 }}" href="/searches" title="{% if u.over %}The {{ '5-hour window' if u.name == '5 h' else 'weekly limit' }} was reset since the last search{% else %}Claude plan: {{ u.percent }}% of the {{ 'current 5-hour window' if u.name == '5 h' else 'weekly limit' }} used{% if u.resets %}, resets in {{ u.resets }}{% endif %}{% endif %}"><span class="plan-name">{{ u.name }}</span><span class="meter"><span style="width: {{ u.percent }}%"></span></span><span class="plan-value">{{ u.percent }}%</span></a>
       {% endfor %}
     </div>
   </header>
   {% if not ai_enabled() %}<div class="ai-off" role="status">AI is not set up, so searches and look breakdowns can't run. Set <code>WARDROBE_AI_PROVIDER=claude-code</code> (or <code>anthropic</code> with an API key) in <code>.env</code> and restart the app.</div>{% endif %}
+  {% endblock %}
   <main class="container">
     {% block content %}{% endblock %}
   </main>
+  <dialog id="zoom" class="zoom" aria-label="Photo"><img alt=""><button type="button" class="secondary">Close</button></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+{% block scripts %}{% endblock %}
 </body>
 </html>

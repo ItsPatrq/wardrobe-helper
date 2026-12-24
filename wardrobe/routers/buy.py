@@ -1,8 +1,10 @@
 """The buy list: what to buy for every look, where, and for how much."""
 
+from collections import Counter
 from typing import Annotated
+from urllib.parse import parse_qs, urlparse
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
@@ -16,10 +18,11 @@ from wardrobe.buying import (
     row_of,
     shown_in,
     summary,
+    to_decide,
     unfound,
 )
 from wardrobe.config import get_settings
-from wardrobe.models import Decision, InspirationPiece
+from wardrobe.models import Category, Decision, Inspiration, InspirationPiece
 from wardrobe.web import (
     SessionDep,
     back_to,
@@ -34,6 +37,9 @@ from wardrobe.web import (
 router = APIRouter(prefix="/buy", tags=["buy"])
 
 
+PAGE_ROWS = 30
+
+
 @router.get("")
 def buy_list(
     request: Request,
@@ -41,24 +47,31 @@ def buy_list(
     group: str = "look",
     show: str = "open",
     size: bool = False,
+    after: int | None = None,
 ):
+    """The buy list, ``PAGE_ROWS`` at a time: ``after`` (a piece id) asks for the next ones.
+
+    The place is a piece rather than a number, because rows leave the list as they are
+    decided on while the owner reads.
+    """
     rows = buy_rows(session)
     show = show if show in DECISION_FILTERS else "open"
-    shown = shown_in(rows, show)
-    if size:
-        shown = [row for row in shown if row.best and row.best.in_my_size]
     if show == "want":  # what can be ordered right now comes first
-        shown.sort(key=lambda row: not row.ready)
+        rows.sort(key=lambda row: not row.ready)
+    in_order = [row for _, members in grouped(rows, group) for row in members]
+    place = next((n for n, row in enumerate(in_order, 1) if row.piece.id == after), 0)
+    left = shown_in(in_order[place:], show, size)
+    context = {
+        "groups": grouped(left[:PAGE_ROWS], group),
+        "next_after": left[PAGE_ROWS - 1].piece.id if len(left) > PAGE_ROWS else None,
+        "group": group,
+        "show": show,
+        "size": size,
+    }
+    if after and from_htmx(request):
+        return templates.TemplateResponse(request, "buy/_groups.html", context)
     return templates.TemplateResponse(
-        request,
-        "buy/list.html",
-        {
-            "groups": grouped(shown, group),
-            "group": group,
-            "show": show,
-            "size": size,
-            "summary": summary(rows),
-        },
+        request, "buy/list.html", context | {"summary": summary(rows, size)}
     )
 
 
@@ -77,7 +90,7 @@ DECIDED = {
 }
 
 
-def decision_event(request: Request, session, piece: InspirationPiece, was: Decision):
+def decided_event(request: Request, session, piece: InspirationPiece, was: Decision):
     """Tell the page what changed: it updates in place and offers to undo."""
     base = piece.base
     detail = {
@@ -90,35 +103,105 @@ def decision_event(request: Request, session, piece: InspirationPiece, was: Deci
         best = best_offer(base)
         source = f"product_id={best.id}" if best else f"piece_id={base.id}"
         detail["link"] = {"label": "Add to wardrobe", "href": f"/wardrobe/new?{source}"}
-    if "/buy" in request.headers.get("hx-current-url", ""):
-        now = summary(buy_rows(session))
+    page = urlparse(request.headers.get("hx-current-url", ""))
+    if page.path == "/buy":
+        now = summary(buy_rows(session), size="size" in parse_qs(page.query))
         now["want_total"] = format_money(now["want_total"], get_settings().currency)
         detail["summary"] = now
     return event("decided", **detail)
 
 
+def decision_of(value: str) -> Decision:
+    """A decision as forms send it ("none" for undecided: empty fields get lost)."""
+    return Decision(value) if value in list(Decision) else Decision.NONE
+
+
 @router.post("/pieces/{piece_id}/decision")
 def decide_piece(
-    request: Request,
-    session: SessionDep,
-    piece_id: int,
-    decision: Annotated[Decision, Form()] = Decision.NONE,
-    to: Annotated[str, Form()] = "",
+    request: Request, session: SessionDep, piece_id: int, to: Annotated[str, Form()] = "none"
 ):
-    """Want, bought or skip a piece; the chosen one again takes it back. ``to`` sets a
-    decision whatever it was before ("none" for undecided): that is what Undo sends."""
+    """Want, bought, skip or undecided. Sending the same twice changes nothing."""
     piece = get_or_404(session, InspirationPiece, piece_id).base
     was = piece.decision
-    if to:
-        chosen = Decision(to) if to in list(Decision) else Decision.NONE
-    else:
-        chosen = Decision.NONE if was == decision else decision
-    decide(piece, chosen)
+    decide(piece, decision_of(to))
     session.add(piece)
     session.commit()
     if from_htmx(request):
-        return decision_event(request, session, piece, was)
+        return decided_event(request, session, piece, was)
     return redirect(back_to(request, "/buy"))
+
+
+@router.post("/decisions")
+def decide_many(
+    session: SessionDep,
+    piece_ids: Annotated[list[int], Form(alias="piece_id", default_factory=list)],
+    to: Annotated[str, Form()] = "none",
+):
+    """The same decision for several pieces ("Skip all 63 accessories"), and its undo."""
+    query = select(InspirationPiece).where(col(InspirationPiece.id).in_(piece_ids))
+    for piece in session.exec(query).all():
+        decide(piece, decision_of(to))
+        session.add(piece)
+    session.commit()
+    return redirect("/buy/decide")
+
+
+@router.post("/pieces/{piece_id}/choose")
+def choose_offer(
+    request: Request, session: SessionDep, piece_id: int, product_id: Annotated[int, Form()]
+):
+    """Buy this offer rather than the one ranked best (picking that one undoes it)."""
+    base = get_or_404(session, InspirationPiece, piece_id).base
+    base.chosen_id = None
+    best = best_offer(base)
+    if best is None or best.id != product_id:
+        base.chosen_id = product_id
+    session.add(base)
+    session.commit()
+    if from_htmx(request):
+        return event("chosen", piece=base.id)
+    return redirect(back_to(request, "/buy"))
+
+
+# ---- Decide mode: one piece per screen ----
+
+
+@router.get("/decide")
+def decide_mode(
+    request: Request,
+    session: SessionDep,
+    category: str = "",
+    size: bool = False,
+    max_price: Annotated[str, Query(alias="max")] = "",
+    look_id: Annotated[int | None, Query(alias="look")] = None,
+):
+    rows = buy_rows(session)
+    digits = max_price.strip()
+    limit = float(digits) if digits.isdigit() else None
+    queue = to_decide(rows, category, size, limit, look_id)
+    every = to_decide(rows, look=look_id)
+    counts = Counter(row.piece.category for row in to_decide(rows, "", size, limit, look_id))
+    return templates.TemplateResponse(
+        request,
+        "buy/decide.html",
+        {
+            "queue": queue,
+            "row": queue[0] if queue else None,
+            "every": len(every),
+            "category_counts": [(c, counts[c]) for c in Category if counts[c] or c == category],
+            "category": category,
+            "size": size,
+            "max_price": digits if limit is not None else "",
+            "look": session.get(Inspiration, look_id) if look_id else None,
+        },
+    )
+
+
+@router.get("/pieces/{piece_id}/card")
+def decide_card(request: Request, session: SessionDep, piece_id: int):
+    """One piece as decide mode shows it."""
+    row = row_of(session, get_or_404(session, InspirationPiece, piece_id))
+    return templates.TemplateResponse(request, "buy/_card.html", {"row": row})
 
 
 @router.get("/unfound")

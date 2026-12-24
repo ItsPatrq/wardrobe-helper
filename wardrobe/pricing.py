@@ -19,6 +19,7 @@ import httpx
 from bs4 import BeautifulSoup
 from sqlmodel import Session, col, select
 
+from wardrobe import offer_photos
 from wardrobe.config import get_settings
 from wardrobe.models import BodyProfile, Category, Match, PricePoint, Product, utcnow
 from wardrobe.profile import guess_gender
@@ -333,6 +334,7 @@ def refresh(
         record_price(session, product, result, verified=True)
         product.verified = True
     session.commit()
+    offer_photos.keep(session, [p for p in products if p in session])
     return dropped
 
 

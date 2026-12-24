@@ -46,6 +46,7 @@
       undo.textContent = "Undo";
       undo.addEventListener("click", function () {
         hideToast();
+        if (detail.undo.run) return detail.undo.run();
         undoing = true;
         window.htmx.ajax("POST", detail.undo.url, { values: detail.undo.values, swap: "none" });
       });
@@ -61,40 +62,65 @@
   toast.addEventListener("mouseleave", countDown);
   toast.addEventListener("focusout", countDown);
 
+  window.toast = showToast;
+
   function report(detail) {
     if (undoing) showToast({ text: "Undone" });
     else showToast(detail);
     undoing = false;
   }
 
-  document.addEventListener("htmx:sendError", function () {
-    showToast({ text: "Not saved: the app did not answer. Is it still running?" });
-  });
-  document.addEventListener("htmx:responseError", function () {
-    showToast({ text: "Not saved: something went wrong. Reload the page and try again." });
-  });
+  function notSaved(text) {
+    return function () {
+      undoing = false;
+      all(".decision.saving").forEach(function (button) { button.classList.remove("saving"); });
+      showToast({ text: text });
+    };
+  }
+  document.addEventListener("htmx:sendError", notSaved("Not saved: the app did not answer. Is it still running?"));
+  document.addEventListener("htmx:responseError", notSaved("Not saved: something went wrong. Reload the page and try again."));
 
   // ---- Want / skip / bought ----
   var TABS = { open: [""], want: ["want"], bought: ["bought"], skip: ["skip"] };
+  var pressed = null; // the decision button last used: where keyboard focus goes on from
+
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    var button = event.target.querySelector && event.target.querySelector(".decision");
+    if (!button) return;
+    button.classList.add("saving");
+    pressed = { value: button.dataset.value, keyboard: button.matches(":focus-visible") };
+  });
+
+  function rowsAfter(row) {
+    var rows = all(".buy-row:not([hidden]):not(.leaving)");
+    return rows.filter(function (other) {
+      return row.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
+    });
+  }
+
+  function focusDecision(row, value) {
+    var button = row && row.querySelector('.decision[data-value="' + value + '"]');
+    if (button) button.focus();
+  }
 
   function leave(row) {
-    var next = row.nextElementSibling;
-    var hadFocus = row.contains(document.activeElement);
+    if (row.hidden) return;
+    var next = rowsAfter(row)[0];
+    var focus = pressed && pressed.keyboard ? pressed.value : null;
     row.classList.add("leaving");
     setTimeout(function () {
       row.hidden = true;
       row.classList.remove("leaving");
       updateGroup(row);
-      if (hadFocus && next) {
-        var button = next.querySelector(".decision");
-        if (button) button.focus({ preventScroll: true });
-      }
+      if (focus) focusDecision(next, focus);
     }, 160);
   }
 
   function updateGroup(row) {
     var group = row.closest(".buy-group");
     if (group) group.hidden = !group.querySelector(".buy-row:not([hidden])");
+    var empty = document.querySelector("[data-empty]");
+    if (empty) empty.hidden = Boolean(document.querySelector(".buy-row:not([hidden]), .buy-next"));
   }
 
   document.addEventListener("decided", function (event) {
@@ -102,8 +128,10 @@
     all('.decisions[data-piece="' + d.piece + '"]').forEach(function (group) {
       all(".decision", group).forEach(function (button) {
         var on = button.dataset.value === d.value;
+        button.classList.remove("saving");
         button.classList.toggle("active", on);
         button.setAttribute("aria-pressed", on);
+        button.form.elements.to.value = on ? "none" : button.dataset.value;
       });
       var row = group.closest("[data-decided]");
       if (row) row.dataset.decided = d.value || "none";
@@ -115,8 +143,8 @@
       else {
         row.hidden = false;
         updateGroup(row);
+        refresh([row]); // the "Add to wardrobe" button depends on the decision
       }
-      refreshRows(d.piece); // the "Add to wardrobe" button depends on the decision
     }
     if (d.summary) {
       all("[data-count]").forEach(function (el) {
@@ -131,27 +159,86 @@
     report(d);
   });
 
-  // ---- Offers turned down ("not like the photo") and restored ----
-  function refreshRows(piece) {
-    all('[data-refresh-piece="' + piece + '"]').forEach(function (el) {
-      if (!el.hidden && !el.classList.contains("leaving")) {
-        window.htmx.ajax("GET", el.dataset.refreshUrl, { target: el, swap: "outerHTML" });
-      }
+  // ---- Parts of a page fetched again, keeping what was open, scrolled and focused ----
+  // A part comes from its own address (data-refresh-url) or else from this same page.
+  function refresh(parts) {
+    var byUrl = {};
+    parts.forEach(function (el) {
+      if (el.hidden || el.classList.contains("leaving")) return;
+      var url = el.dataset.refreshUrl || location.pathname + location.search;
+      (byUrl[url] = byUrl[url] || []).push(el.id);
+    });
+    Object.keys(byUrl).forEach(function (url) {
+      fetch(url, { headers: { "HX-Request": "true" } }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.text();
+      }).then(function (html) {
+        var holder = document.createElement("template");
+        holder.innerHTML = html;
+        byUrl[url].forEach(function (id) {
+          var el = document.getElementById(id), fresh = holder.content.getElementById(id);
+          if (el && fresh) replace(el, fresh);
+        });
+        document.dispatchEvent(new CustomEvent("refreshed"));
+      }).catch(function () {});
     });
   }
 
-  function offerChanged(gone) {
-    return function (event) {
-      var d = event.detail;
-      all('.offer-wrap[data-product="' + d.product + '"]').forEach(function (card) {
-        card.classList.toggle("gone", gone);
-      });
-      if (d.piece) refreshRows(d.piece);
-      report(d);
-    };
+  function replace(el, fresh) {
+    var focused = el.contains(document.activeElement) && document.activeElement.dataset.value;
+    var before = {};
+    all("details", el).forEach(function (d) { (before[d.className] = before[d.className] || []).push(d.open); });
+    var scrolled = all(".offers", el).map(function (o) { return o.scrollLeft; });
+    if (el.classList.contains("open")) fresh.classList.add("open");
+    el.replaceWith(fresh);
+    all("details", fresh).forEach(function (d) {
+      var was = (before[d.className] || []).shift();
+      if (was !== undefined) d.open = was;
+    });
+    all(".offers", fresh).forEach(function (o, i) { o.scrollLeft = scrolled[i] || 0; });
+    window.htmx.process(fresh);
+    if (focused) focusDecision(fresh, focused);
   }
-  document.addEventListener("rejected", offerChanged(true));
-  document.addEventListener("restored", offerChanged(false));
+
+  // ---- Offers turned down ("not like the photo") and restored ----
+  function offersChanged(event) {
+    var d = event.detail;
+    refresh(all('[data-refresh-piece="' + d.piece + '"], [data-refresh-offers]'));
+    report(d);
+  }
+  document.addEventListener("rejected", offersChanged);
+  document.addEventListener("restored", offersChanged);
+
+  // ---- Photos open large; on a phone, a buy list row unfolds ----
+  var zoom = document.getElementById("zoom");
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("[data-zoom]");
+    if (link && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      zoom.querySelector("img").src = link.href;
+      zoom.showModal();
+      return;
+    }
+    if (zoom.open && event.target.closest("#zoom")) zoom.close();
+    var more = event.target.closest(".buy-toggle");
+    if (more) {
+      var open = more.closest(".buy-row").classList.toggle("open");
+      more.setAttribute("aria-expanded", open);
+      more.textContent = open ? "Less" : "More";
+    }
+  });
+
+  // ---- Find it yourself: picking a name points every search link at it ----
+  document.addEventListener("click", function (event) {
+    var term = event.target.closest("[data-term]");
+    if (!term) return;
+    event.preventDefault();
+    var panel = term.closest(".manual");
+    all("[data-term]", panel).forEach(function (other) { other.classList.toggle("active", other === term); });
+    all("a[data-template]", panel).forEach(function (link) {
+      link.href = link.dataset.template.replace("{query}", encodeURIComponent(term.dataset.term).replace(/%20/g, "+"));
+    });
+  });
 
   // ---- Menus close on a click elsewhere and on Escape ----
   var MENUS = "details.nav-more[open], details.split-more[open]";
@@ -193,7 +280,8 @@
       button.appendChild(document.createTextNode(form.dataset.busy));
     }, 0);
   });
-  window.addEventListener("pageshow", function () { // back button: the form is usable again
+  window.addEventListener("pageshow", function (event) { // back button
+    if (event.persisted && document.querySelector(".decisions, #decide")) return location.reload();
     all("button[data-label]").forEach(function (button) {
       button.disabled = false;
       button.innerHTML = button.dataset.label;

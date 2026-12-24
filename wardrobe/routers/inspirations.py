@@ -18,12 +18,14 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
 
 from wardrobe import jobs, look
+from wardrobe.buying import best_offer
 from wardrobe.claude_code import look_label, usage_by_label
 from wardrobe.config import get_settings
 from wardrobe.inspirations import add_inspiration
 from wardrobe.matching import similar_items
 from wardrobe.models import (
     WORKING,
+    Decision,
     Inspiration,
     InspirationPiece,
     LookStatus,
@@ -120,7 +122,7 @@ def list_inspirations(
 
         def cheapest(i: Inspiration) -> float:
             total = totals[i.id]
-            return total.cheapest if total else float("inf")
+            return total.best if total else float("inf")
 
         inspirations.sort(key=cheapest)
     return templates.TemplateResponse(
@@ -214,13 +216,6 @@ def progress_banner(request: Request, inspiration: Inspiration):
     )
 
 
-@router.get("/pieces/{piece_id}/summary")
-def piece_summary(request: Request, session: SessionDep, piece_id: int):
-    """A piece's "best buy" line, fetched again after one of its offers was turned down."""
-    piece = get_or_404(session, InspirationPiece, piece_id)
-    return templates.TemplateResponse(request, "inspirations/_summary_row.html", {"piece": piece})
-
-
 @router.get("/{inspiration_id}")
 def show_inspiration(request: Request, session: SessionDep, inspiration_id: int, error: str = ""):
     inspiration = session.exec(
@@ -238,10 +233,16 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
     siblings = []
     if inspiration.source:
         siblings = session.exec(
-            select(Inspiration.id)
+            select(Inspiration.id, Inspiration.photo, Inspiration.title)
             .where(Inspiration.source == inspiration.source)
             .order_by(col(Inspiration.id))
         ).all()
+    place = next((n for n, s in enumerate(siblings) if s.id == inspiration.id), 0)
+    undecided = [
+        piece
+        for piece in inspiration.pieces
+        if piece.base.decision == Decision.NONE and best_offer(piece)
+    ]
     return templates.TemplateResponse(
         request,
         "inspirations/detail.html",
@@ -254,6 +255,9 @@ def show_inspiration(request: Request, session: SessionDep, inspiration_id: int,
             "jobs_by_piece": jobs_by_piece,
             "working": inspiration.is_working,
             "siblings": siblings if len(siblings) > 1 else [],
+            "previous": siblings[place - 1] if place else None,
+            "next": siblings[place + 1] if place + 1 < len(siblings) else None,
+            "undecided": len(undecided),
             "error": error,
         },
     )

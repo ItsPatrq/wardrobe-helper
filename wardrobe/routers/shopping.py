@@ -14,7 +14,6 @@ from wardrobe.catalogue import current_deals
 from wardrobe.config import get_settings
 from wardrobe.models import OWNER_REJECTED, Inspiration, InspirationPiece, Match, Product
 from wardrobe.pricing import PriceInfo, record_price, refresh, refresh_all, shop_name
-from wardrobe.shops import shop_links
 from wardrobe.web import SessionDep, back_to, event, from_htmx, get_or_404, redirect, templates
 
 router = APIRouter(prefix="/shopping", tags=["shopping"])
@@ -129,7 +128,6 @@ def piece_shopping(request: Request, session: SessionDep, piece_id: int, error: 
         "shopping/piece.html",
         {
             "piece": piece,
-            "links": shop_links(piece.search_query or piece.name, piece.search_query_local),
             "products": products,
             "error": error,
         },
@@ -238,9 +236,13 @@ def toggle_tracking(session: SessionDep, product_id: int):
 
 @router.post("/products/{product_id}/delete")
 def delete_product(session: SessionDep, product_id: int):
-    session.delete(get_or_404(session, Product, product_id))
+    product = get_or_404(session, Product, product_id)
+    piece = product.piece
+    session.delete(product)
     session.commit()
-    return redirect("/shopping")
+    return redirect(
+        f"/inspirations/{piece.inspiration_id}#piece-{piece.id}" if piece else "/shopping"
+    )
 
 
 def offer_event(name: str, product: Product, text: str, undo: str = ""):

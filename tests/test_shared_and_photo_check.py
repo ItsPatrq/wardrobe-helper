@@ -83,7 +83,7 @@ def test_a_shared_piece_is_searched_once(client, session, ai_on, monkeypatch):
     shared = session.get(InspirationPiece, second.pieces[0].id)
     assert [p.url for p in shared.offers()] == ["https://a.pl/crochet"]
     page = client.get(f"/inspirations/{second.id}").text
-    assert "Same piece as in" in page and "offers found" in page and "shopped" not in page
+    assert "Same piece as in" in page and "Best buy per piece" in page
 
 
 def test_analysis_links_the_same_piece_from_another_look(client, session, ai_on, monkeypatch):

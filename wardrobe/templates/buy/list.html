@@ -15,6 +15,9 @@
   {% if summary.unfound %}<a href="/buy/unfound">{{ summary.unfound }} not found yet →</a>{% endif %}
 </p>
 
+{% if show == 'open' and counts.open %}
+<p><a class="button wide" href="/buy/decide{{ '?size=1' if size }}">Decide one by one · <span data-count="open">{{ counts.open }}</span></a></p>
+{% endif %}
 <form class="filters" method="get" action="/buy">
   <div class="chips" role="group" aria-label="Show">
     {% for key, label in [('open', 'To decide'), ('want', 'Want'), ('skip', 'Skipped'), ('bought', 'Bought'), ('all', 'All')] %}
@@ -29,19 +32,13 @@
 </form>
 
 <div data-show="{{ show }}">
-{% for title, rows in groups %}
-<section class="buy-group">
-  <h2>{% if group == 'look' %}<a href="/inspirations/{{ rows[0].looks[0].id }}">{{ title }}</a>{% else %}{{ title|capitalize }}{% endif %}</h2>
-  <ul class="buy-rows">{% for row in rows %}{% include "buy/_row.html" %}{% endfor %}</ul>
-</section>
-{% else %}
-<div class="card empty">
+{% include "buy/_groups.html" %}
+<div class="card empty" data-empty{% if groups %} hidden{% endif %}>
   {% if size %}<p>No piece here has an offer confirmed in your size.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show all sizes</a>
   {% elif show == 'open' %}<p><strong>Everything is decided.</strong> Add a look to find more pieces.</p><div class="row"><a class="button" href="/inspirations">Add a look</a> <a class="button secondary" href="?show=want">See what you want</a></div>
-  {% elif show == 'want' %}<p>Nothing on your list yet. Press <strong>Want</strong> on a piece and it lands here with its price.</p><a class="button" href="?show=open">Decide on {{ counts.open }} pieces</a>
+  {% elif show == 'want' %}<p>Nothing on your list yet. Press <strong>Want</strong> on a piece and it lands here with its price.</p><a class="button" href="?show=open">See what to decide</a>
   {% elif show == 'bought' %}<p>Pieces you mark <strong>Bought</strong> land here, ready to add to your wardrobe.</p>
   {% else %}<p>Nothing here.</p>{% endif %}
 </div>
-{% endfor %}
 </div>
 {% endblock %}

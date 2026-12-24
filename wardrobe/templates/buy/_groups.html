@@ -1,0 +1,10 @@
+{% for title, rows in groups %}
+<section class="buy-group" data-group="{{ title }}">
+  <h2>{% if group == 'look' %}<a href="/inspirations/{{ rows[0].looks[0].id }}">{{ title }}</a>{% else %}{{ title|capitalize }}{% endif %}</h2>
+  <ul class="buy-rows">{% for row in rows %}{% include "buy/_row.html" %}{% endfor %}</ul>
+</section>
+{% endfor %}
+{% if next_after %}
+{% set next_url = '/buy?show=%s&group=%s%s&after=%d'|format(show, group, '&size=1' if size else '', next_after) %}
+<p class="buy-next" hx-get="{{ next_url }}" hx-trigger="intersect once rootMargin:900px" hx-swap="outerHTML"><a class="button secondary" href="{{ next_url }}">Show more</a></p>
+{% endif %}

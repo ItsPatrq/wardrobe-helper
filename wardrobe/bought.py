@@ -6,6 +6,7 @@ the product stops being price-tracked, and the item remembers where it came from
 the look shows the piece as owned.
 """
 
+from contextlib import suppress
 from datetime import date
 
 import httpx
@@ -32,17 +33,16 @@ def prefilled_item(piece: InspirationPiece | None, product: Product | None) -> I
 
 def photo_for(piece: InspirationPiece | None, product: Product | None) -> str | None:
     """A photo for the new item: the product image, else the piece cut from the look."""
-    if product is not None and product.image_url:
+    if product is not None and product.image_url:  # full size, while the shop still has it
         try:
             with http_client() as client:
                 return download_image(product.image_url, client, "items")
         except (httpx.HTTPError, URLImportError):
-            pass  # fall back to the crop
-    if piece is not None and piece.crop:
-        try:
-            return save_file(media_file(piece.crop), "items")
-        except NotAnImage:
-            return None
+            pass  # fall back to our own copy, then to the crop
+    for copy in (product and product.photo, piece and piece.crop):
+        if copy:
+            with suppress(NotAnImage):
+                return save_file(media_file(copy), "items")
     return None
 
 

@@ -76,7 +76,7 @@
     <strong>{{ insp.title or 'Untitled look' }}</strong>
     <div class="meta">
       <span class="muted small">{{ insp.pieces|length }} pieces{% set shared = insp.pieces|selectattr('same_as_id')|list %}{% if shared %} · {{ shared|length }} shared{% endif %}</span>
-      {% if total and total.originals_found %}<span class="small">originals <span class="price">{{ money(total.originals, total.currency) }}</span></span>{% elif total %}<span class="small muted">alternatives from {{ money(total.cheapest, total.currency) }}</span>{% endif %}
+      {% if total and total.originals_found %}<span class="small">originals <span class="price">{{ money(total.originals, total.currency) }}</span></span>{% elif total %}<span class="small muted">best buys {{ money(total.best, total.currency) }}</span>{% endif %}
     </div>
   </a>
   {% else %}

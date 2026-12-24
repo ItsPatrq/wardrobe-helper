@@ -1,11 +1,12 @@
-{% from "_macros.html" import product_price, size_badge, decision_buttons %}
 {% set best = best_offer(piece) %}
-<li data-decided="{{ piece.base.decision.value or 'none' }}" data-refresh-piece="{{ piece.base.id }}" data-refresh-url="/inspirations/pieces/{{ piece.id }}/summary">
-  <a class="summary-name" href="#piece-{{ piece.id }}">{{ piece.name }}</a>
-  {% if best %}
-  <a class="summary-offer" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" title="{{ best.title }}"><span class="price">{{ product_price(best) }}</span> <span class="muted small">{{ best.shop }} ↗</span></a>
-  {{ size_badge(best) }}
-  {% elif piece.searched %}<span class="muted small">no offer to buy</span>
-  {% else %}<span class="badge unsearched">not searched</span>{% endif %}
+<li data-decided="{{ piece.base.decision.value or 'none' }}">
+  {% if best %}<a class="summary-photo" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{ offer_image(best) }}</a>{% endif %}
+  <div class="summary-text">
+    <a class="summary-name" href="#piece-{{ piece.id }}">{{ piece.name }}</a>
+    {% if best %}
+    <span class="row"><a class="summary-offer" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" title="{{ best.title }}"><span class="price">{{ product_price(best) }}</span> <span class="muted small">{{ best.shop }} ↗</span></a> {{ size_badge(best) }}</span>
+    {% elif piece.searched %}<span class="muted small">no offer to buy</span>
+    {% else %}<span><span class="badge unsearched">not searched</span></span>{% endif %}
+  </div>
   {{ decision_buttons(piece) }}
 </li>

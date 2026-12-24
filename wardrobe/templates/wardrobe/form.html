@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import select %}
+{% from "_macros.html" import select, offer_image %}
 {% set is_new = item.id is none %}
 {% set back = '/wardrobe' if is_new else '/wardrobe/%d' % item.id %}
 {% block title %}{{ 'Add item' if is_new else 'Edit ' ~ item.name }}{% endblock %}
@@ -7,11 +7,11 @@
 <h1>{{ 'Add item' if is_new else 'Edit ' ~ item.name }}</h1>
 {% if is_new and (piece or product) %}
 <div class="card row" style="margin-bottom: 1rem">
-  {% if product and product.image_url %}<img class="crop" src="{{ product.image_url }}" alt="" referrerpolicy="no-referrer">{% elif piece and piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="">{% endif %}
+  {% if product and (product.photo or product.image_url) %}{{ offer_image(product) }}{% elif piece and piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="">{% endif %}
   <div class="stack-sm">
     <strong>Adding from {% if product %}{{ product.shop }}{% else %}your look{% endif %}</strong>
-    {% set has_picture = (product and product.image_url) or (piece and piece.crop) %}
-    <span class="muted small">Details are filled in from {{ 'the product and ' if product }}the look{% if has_picture %}; that picture is used unless you upload your own{% endif %}.{% if product %} Price tracking stops.{% endif %}</span>
+    {% set crop = (piece and piece.crop) or (product and product.piece and product.piece.crop) %}
+    <span class="muted small">Details are filled in from {{ 'the product and ' if product }}the look{% if product and (product.photo or product.image_url) %}; the shop's photo is used unless you upload your own{% if crop %} (or your look's, if the shop's is gone){% endif %}{% elif crop %}; your look's photo is used unless you upload your own{% endif %}.{% if product %} Price tracking stops.{% endif %}</span>
   </div>
 </div>
 {% endif %}

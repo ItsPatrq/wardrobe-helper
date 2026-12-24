@@ -15,15 +15,22 @@
 {% if error %}<p class="card error">{{ prefix }}{{ error }}</p>{% endif %}
 {% endmacro %}
 
-{# A product's own photo; without one (shops that block reading their pages), the photo
-   of the piece it was found for, marked as such, or a tile with the shop's name. #}
+{# A product's own photo; without one, the shop's name and what to do. #}
 {% macro product_photo(p) %}
-{% set crop = p.piece.crop if p.piece else none %}
-<div class="pphoto{{ ' has-fallback' if crop else '' }}">
-  {% if crop %}<img class="fallback" src="/media/{{ crop }}" alt="" loading="lazy"><span class="fallback-note">{{ p.shop or 'shop' }} · no shop photo</span>
-  {% else %}<div class="noimg" aria-hidden="true"><span class="noimg-letter">{{ (p.shop or '?')[:1]|upper }}</span><span class="noimg-shop">{{ p.shop }}</span></div>{% endif %}
-  {% if p.image_url %}<img class="thumb remote" src="{{ p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
+<div class="pphoto">
+  <div class="noimg"><span class="noimg-letter" aria-hidden="true">{{ (p.shop or '?')[:1]|upper }}</span><span class="noimg-shop">{{ p.shop or 'shop' }} · no photo</span></div>
+  {% if p.photo or p.image_url %}<img class="thumb remote" src="{{ '/media/' ~ p.photo if p.photo else p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
 </div>
+{% endmacro %}
+
+{# An offer's photo in a fixed box; without one, the shop's initial and what to do. #}
+{% macro offer_image(p) %}
+<span class="oimg"><span class="oimg-none"><b>{{ (p.shop or '?')[:1]|upper }}</b>Open to see it ↗</span>{% if p.photo or p.image_url %}<img src="{{ '/media/' ~ p.photo if p.photo else p.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}</span>
+{% endmacro %}
+
+{# The piece as cut out of the look; tapping it opens the whole photo. #}
+{% macro piece_image(piece) %}
+<a class="pimg" href="/media/{{ piece.inspiration.photo }}" data-zoom title="See the whole look">{% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }} in your look" loading="lazy">{% else %}<span class="crop"></span>{% endif %}</a>
 {% endmacro %}
 
 {# A shown discount that is not below the 30-day lowest gets no "−x%": the 30-day
@@ -146,7 +153,7 @@
 {% macro manual_search_panel(piece) %}
 {% set m = manual_search(piece) %}
 <details class="manual">
-  <summary>Find it yourself</summary>
+  <summary>Find it yourself in {{ m.shops|length }} shops</summary>
   <div class="manual-body">
     <p class="small muted">Pick a name, then open a shop. Names come from the photo analysis and from what found matches before.</p>
     <div class="chips wrap">{% for term in m.terms %}<a href="#" class="chip{{ ' active' if loop.first }}" data-term="{{ term }}">{{ term }}</a>{% endfor %}</div>
@@ -180,7 +187,51 @@
 {% set current = piece.base.decision.value %}
 <div class="decisions" data-piece="{{ piece.base.id }}" role="group" aria-label="Decision for {{ piece.name }}">
   {% for value, label, hint in [('want', 'Want', 'Put it on the buy list'), ('skip', 'Skip', 'Not interested: take it off the list to decide'), ('bought', 'Bought', 'Bought it: stop checking prices')] %}
-  <form method="post" action="/buy/pieces/{{ piece.id }}/decision" hx-post="/buy/pieces/{{ piece.id }}/decision" hx-swap="none" hx-disabled-elt="find button"><input type="hidden" name="decision" value="{{ value }}"><button class="chip decision {{ value }}{{ ' active' if current == value }}" data-value="{{ value }}" title="{{ hint }}" aria-pressed="{{ 'true' if current == value else 'false' }}">{{ label }}</button></form>
+  <form method="post" action="/buy/pieces/{{ piece.id }}/decision" hx-post="/buy/pieces/{{ piece.id }}/decision" hx-swap="none" hx-sync="closest .decisions:queue last"><input type="hidden" name="to" value="{{ 'none' if current == value else value }}"><button class="chip decision {{ value }}{{ ' active' if current == value }}" data-value="{{ value }}" title="{{ hint }}" aria-pressed="{{ 'true' if current == value else 'false' }}">{{ label }}</button></form>
   {% endfor %}
 </div>
+{% endmacro %}
+
+{# The price of a piece everywhere it is shown: its best buy, with the original and a
+   cheaper but less certain offer named when they are different ones. #}
+{% macro best_buy(piece, best, original, cheapest) %}
+{% if best %}
+<span class="label">{{ 'your pick' if piece.base.chosen_id == best.id else 'best buy' }}{{ ' · the original' if best.match == Match.EXACT }}</span>
+<span class="price">{{ '≈ ' if best.converted }}{{ money(best.local_total, settings().currency) }}</span>
+<span class="hint">{{ 'incl. delivery' if best.shipping_cost else delivery(best) }} · <a href="{{ best.url }}" target="_blank" rel="noopener noreferrer">{{ best.shop }} ↗</a></span>
+{% if original and original.id != best.id %}<span class="hint brand-guess">original {{ '≈ ' if original.converted }}{{ money(original.local_total, settings().currency) }}</span>{% endif %}
+{% if cheapest and cheapest.local_total < best.local_total %}<span class="hint">cheapest {{ '≈ ' if cheapest.converted }}{{ money(cheapest.local_total, settings().currency) }}{% if not cheapest.verified %}, price not confirmed{% elif cheapest.in_my_size is none and cheapest.size_matters %}, size unknown{% endif %}</span>{% endif %}
+{% else %}
+<span class="label">{{ 'no offer to buy' if piece.searched else 'not searched yet' }}</span>
+{% endif %}
+{% endmacro %}
+
+{# Offers the photo check or the owner turned down, each can be brought back. #}
+{% macro turned_down(piece) %}
+{% if piece.photo_rejected %}
+<details class="rejected">
+  <summary>Turned down: not like the photo ({{ piece.photo_rejected|length }})</summary>
+  <ul class="rejected-list">
+    {% for p in piece.photo_rejected %}
+    <li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.title or p.url }}</a> <span class="muted">· {{ p.shop }}: {{ p.photo_rejection }}</span>
+      <form method="post" action="/shopping/products/{{ p.id }}/restore" hx-post="/shopping/products/{{ p.id }}/restore" hx-swap="none"><button class="ghost small">Show it anyway</button></form></li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% endmacro %}
+
+{# How many of the shops that should be searched were. #}
+{% macro coverage(piece) %}
+{% if piece.base.sources_checked or piece.base.products %}{% set required = required_for(piece.base) %}{% set missed = missed_sources(piece.base, required) %}
+<p class="coverage">Searched {{ required|length - missed|length }} of {{ required|length }} shops{% if piece.base.searched_with %} · {{ piece.base.searched_with }}{% endif %}{% if missed %} · not covered: {{ missed|join(', ') }}{% endif %}</p>
+{% endif %}
+{% endmacro %}
+
+{% macro piece_fields(p) %}
+  <label>Name <input name="name" required value="{{ p.name if p else '' }}"></label>
+  <label>Category {{ select('category', categories, p.category if p else 'other') }}</label>
+  {% for field, label in [('color', 'Colour'), ('material', 'Material'), ('fit', 'Fit'), ('details', 'Details'), ('signature', 'Must have (signature features)'), ('search_terms', 'Also called (separate with |)'), ('brand_guess', 'Brand'), ('search_query', 'Search query (EN)'), ('search_query_local', 'Search query (local)')] %}
+  <label>{{ label }} <input name="{{ field }}" value="{{ p[field] if p else '' }}"></label>
+  {% endfor %}
 {% endmacro %}

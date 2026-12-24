@@ -182,7 +182,8 @@ def test_check_shops_command_reports_and_fails(monkeypatch, capsys, poland):
 
 def zara_client():
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.params["ajax"] == "true"
+        if "ajax" not in request.url.params:  # the offer's photo
+            return httpx.Response(404)
         if "p05536651" in request.url.path:  # discontinued: Zara would open its search
             return httpx.Response(410, json={"searchTerm": "sweter"})
         if "p03166306" in request.url.path:  # sometimes a 200 search page instead

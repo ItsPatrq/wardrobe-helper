@@ -93,18 +93,21 @@ def instructions(notes: str = "", known: list[InspirationPiece] = ()) -> str:
     )
 
 
+MIN_CROP = 200  # pixels: a ring or an earring needs its surroundings to be recognised
+
+
+def crop_span(start: float, end: float, size: int) -> tuple[int, int]:
+    """The pixels to cut along one side: the piece with a margin, at least ``MIN_CROP``."""
+    margin = max((end - start) * 0.08 * size, (MIN_CROP - (end - start) * size) / 2)
+    return int(max(0, start * size - margin)), int(min(size, end * size + margin))
+
+
 def crop_piece(image: Image.Image, box: Box | None) -> str | None:
     if box is None or box.right <= box.left or box.bottom <= box.top:
         return None
-    w, h = image.size
-    pad_x, pad_y = (box.right - box.left) * 0.08, (box.bottom - box.top) * 0.08
-    area = (
-        int(max(0, box.left - pad_x) * w),
-        int(max(0, box.top - pad_y) * h),
-        int(min(1, box.right + pad_x) * w),
-        int(min(1, box.bottom + pad_y) * h),
-    )
-    return store_image(image.crop(area), "pieces")
+    left, right = crop_span(box.left, box.right, image.width)
+    top, bottom = crop_span(box.top, box.bottom, image.height)
+    return store_image(image.crop((left, top, right, bottom)), "pieces")
 
 
 def analyze(session: Session, inspiration: Inspiration, ai: AI) -> None:

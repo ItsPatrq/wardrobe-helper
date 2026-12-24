@@ -63,6 +63,19 @@ def store_image(image: Image.Image, folder: str) -> str:
     return relative
 
 
+def save_small(source: BinaryIO | Path, folder: str) -> str:
+    """Store only a preview-sized copy (for the many offer photos)."""
+    try:
+        image = load_image(source)
+    except (UnidentifiedImageError, OSError) as exc:
+        raise NotAnImage(str(exc)) from exc
+    image.thumbnail((THUMB_SIDE, THUMB_SIDE))
+    relative = f"{folder}/{uuid.uuid4().hex}.jpg"
+    media_file(relative).parent.mkdir(parents=True, exist_ok=True)
+    image.save(media_file(relative), "JPEG", quality=82)
+    return relative
+
+
 def media_file(relative: str) -> Path:
     return get_settings().media_dir / relative
 

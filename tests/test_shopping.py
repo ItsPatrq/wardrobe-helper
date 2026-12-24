@@ -172,7 +172,7 @@ def piece(session):
 
 def test_piece_page_lists_shop_links(client, piece):
     page = client.get(f"/shopping/pieces/{piece.id}").text
-    assert "Google Shopping" in page and "grey+wide+leg+sweatpants" in page
+    assert "Google Shopping" in page and "sweatpants" in page
 
 
 def test_find_products_with_ai(client, session, piece, monkeypatch):
@@ -213,10 +213,10 @@ def test_find_products_with_ai(client, session, piece, monkeypatch):
     assert (product.match, product.note) == ("budget", "Same colour, slimmer leg")
     page = client.get(f"/shopping/pieces/{piece.id}").text
     assert "Relaxed joggers" in page and "Same colour, slimmer leg" in page
-    assert "Alternatives — not the original (1)" in page and "Not identified yet" in page
+    assert "Similar offers" in page and "The exact item was not identified" in page
     look = client.get(f"/inspirations/{piece.inspiration_id}").text
     # Ceneo is not a US shop, so nothing required counts as covered.
-    assert "Searched 0 of" in look and "no readable brand or logo" in look
+    assert "Searched 0 of" in look and "Original not identified" in look
     assert fake.calls[0]["schema"] is ProductSearch
 
     client.post(f"/shopping/pieces/{piece.id}/find")  # same URL again is not duplicated
@@ -371,7 +371,7 @@ def test_automatic_checks_run_only_when_due(client, session, shop_server, monkey
     assert [p.id for p in pricing.check_prices_if_due(12)] == [product.id]
 
 
-def test_offer_without_shop_photo_shows_the_piece_photo(client, session):
+def test_offer_without_a_photo_names_the_shop(client, session):
     inspiration = Inspiration(photo="inspirations/look.jpg")
     session.add(inspiration)
     session.commit()
@@ -385,6 +385,6 @@ def test_offer_without_shop_photo_shows_the_piece_photo(client, session):
     session.add_all([found, loose])
     session.commit()
     page = client.get(f"/inspirations/{inspiration.id}").text
-    assert 'src="/media/pieces/tights.jpg"' in page and "Zalando · no shop photo" in page
+    assert "Zalando · no photo" in page
     page = client.get(f"/shopping/products/{loose.id}").text
-    assert '<span class="noimg-shop">H&amp;M</span>' in page
+    assert '<span class="noimg-shop">H&amp;M · no photo</span>' in page

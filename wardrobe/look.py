@@ -21,6 +21,7 @@ from sqlmodel import Session, col, select
 from wardrobe import ai as ai_module
 from wardrobe import jobs, limits, transcribe
 from wardrobe.ai import AI, AIError, LimitReached, SearchCancelled
+from wardrobe.buying import best_offer
 from wardrobe.config import get_settings
 from wardrobe.db import get_engine
 from wardrobe.inspirations import analyze
@@ -393,7 +394,7 @@ class LookTotal:
 
     originals: float  # cheapest original (1:1 item) per piece that has one
     originals_found: int  # pieces whose original is on sale somewhere
-    cheapest: float  # cheapest option per piece, alternatives and second-hand included
+    best: float  # the best buy per piece, alternatives and second-hand included
     cheapest_new: float  # cheapest new option per piece
     priced_pieces: int
     pieces: int
@@ -404,7 +405,7 @@ class LookTotal:
 
 def look_total(inspiration: Inspiration) -> LookTotal | None:
     pieces = list(inspiration.pieces)
-    chosen = [product for p in pieces if (product := p.cheapest)]
+    chosen = [product for p in pieces if (product := best_offer(p))]
     if not chosen:
         return None
     originals = [product for p in pieces if (product := p.cheapest_original)]
@@ -413,7 +414,7 @@ def look_total(inspiration: Inspiration) -> LookTotal | None:
     return LookTotal(
         originals=round(sum(p.local_total for p in originals), 2),
         originals_found=len(originals),
-        cheapest=round(sum(p.local_total for p in chosen), 2),
+        best=round(sum(p.local_total for p in chosen), 2),
         cheapest_new=round(sum(p.local_total for p in new), 2),
         priced_pieces=len(chosen),
         pieces=len(pieces),
