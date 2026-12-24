@@ -62,7 +62,7 @@ img { max-width: 100%; }
 .spacer { flex: 1 1 auto; }
 
 /* Layout */
-.topbar { position: sticky; top: 0; z-index: 20; display: flex; gap: 1.25rem; align-items: center; padding: .6rem 1.25rem; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--border); }
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; gap: 1.25rem; align-items: center; padding: .6rem 1.25rem; background: color-mix(in srgb, var(--bg) 95%, transparent); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--border); }
 .brand { font-weight: 800; letter-spacing: -.04em; color: var(--fg); font-size: 1.1rem; }
 .brand:hover { text-decoration: none; }
 .topbar nav { display: flex; gap: .15rem; min-width: 0; }
@@ -168,10 +168,10 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* Stats */
 .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .75rem; margin: 1.25rem 0; }
 .stat { display: grid; gap: .1rem; align-content: start; padding: .85rem 1rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md); }
-.stat .label, .best .label { font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.stat .label { font-size: .72rem; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .stat strong { font-size: 1.55rem; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .stat strong small { font-size: .85rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
-.stat .hint, .best .hint { font-size: .78rem; color: var(--muted); }
+.stat .hint { font-size: .78rem; color: var(--muted); }
 .stat-original { border-color: color-mix(in srgb, var(--exact) 45%, var(--border)); background: linear-gradient(180deg, var(--exact-bg), var(--card) 70%); }
 .stat-original strong { color: var(--exact); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
@@ -196,8 +196,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .about .caption { white-space: pre-line; max-height: 14rem; overflow: auto; margin: 0; }
 
 /* Shop the look: pieces */
-.piece-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: start; }
-@media (max-width: 560px) { .piece-head { grid-template-columns: auto minmax(0, 1fr); } .piece-head .best { grid-column: 1 / -1; justify-items: start; text-align: left; } }
+.piece-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; align-items: start; }
 .crop, .card img.crop { width: 76px; aspect-ratio: 1; object-fit: contain; background: var(--sunken); border-radius: var(--radius-sm); }
 .piece-info { display: grid; gap: .25rem; min-width: 0; }
 .piece-info p { margin: 0; }
@@ -205,8 +204,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .brand-guess { color: var(--exact); font-weight: 650; }
 .must { font-size: .85rem; color: var(--fg-soft); }
 .must span { display: inline-block; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--exact); background: var(--exact-bg); border-radius: 5px; padding: .05rem .35rem; margin-right: .3rem; }
-.best { text-align: right; display: grid; gap: .1rem; justify-items: end; }
-.best .price { font-size: 1.25rem; }
 .muted-price { color: var(--fg-soft); }
 .empty-note { margin: 0; font-size: .86rem; color: var(--muted); padding: .7rem .9rem; border-radius: var(--radius-sm); background: var(--sunken); }
 .original { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; padding: .75rem; border-radius: var(--radius-md); background: var(--exact-bg); }
@@ -342,7 +339,7 @@ code { background: var(--sunken); padding: .05rem .35rem; border-radius: 5px; fo
 .filters.card { padding: .7rem .8rem; }
 .filters input[type=search] { flex: 1 1 200px; }
 .filters select { width: auto; }
-.offer-filters { align-items: center; margin: .25rem 0 1rem; flex-wrap: wrap; }
+.offer-filters { align-items: center; }
 .offer-filters .chip { cursor: pointer; font: inherit; font-size: .84rem; }
 .pager { display: flex; gap: .75rem; align-items: center; justify-content: center; margin: 1rem 0; }
 .blocked-note summary { cursor: pointer; }
@@ -430,7 +427,6 @@ label.inline { display: inline-flex; align-items: center; gap: .5rem; font-weigh
 .look-summary li[data-decided="skip"] > :not(.decisions, details) { opacity: .55; }
 .look-summary li[data-decided="bought"] .price { text-decoration: line-through; color: var(--muted); }
 .summary-name { font-weight: 600; color: var(--fg); line-height: 1.3; }
-.summary-offer { color: inherit; }
 .more-actions { margin-top: .5rem; }
 .more-actions > summary { cursor: pointer; font-size: .84rem; color: var(--muted); }
 .more-body { display: grid; gap: .6rem; margin-top: .6rem; }
@@ -702,7 +698,6 @@ html:has(.pick-bar, .sticky-actions) { scroll-padding-bottom: 120px; }
 .pieces > li > .jobbar, .pieces > li > .piece { grid-column: 1 / -1; min-width: 0; }
 .piece > summary { width: fit-content; padding: .5rem 0; color: var(--muted); font-size: .88rem; font-weight: 550; cursor: pointer; }
 .piece-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; padding: .5rem 0 1rem; }
-.look-main:not(:has(details.piece[open])) .offer-filters { display: none; }
 .pieces .piece-actions { border-top: 0; padding-top: 0; }
 /* ---- Home, and the first steps ---- */
 .home { display: grid; gap: 1.25rem 2rem; align-items: start; }
@@ -735,3 +730,12 @@ html:has(.pick-bar, .sticky-actions) { scroll-padding-bottom: 120px; }
   .shop-actions { grid-column: 1 / -1; justify-content: space-between; margin-top: .25rem; }
   .shop-actions .ghost { padding-inline: .6rem; }
 }
+/* On a phone the photo of the look is out of sight: the piece is shown beside its offer. */
+.summary-photo { display: grid; gap: .3rem; align-self: start; }
+.summary-text .price { font-size: 1.05rem; }
+@media (min-width: 761px) { .summary-crop { display: none; } }
+.other-ideas { white-space: nowrap; }
+.wearing a.other-ideas { flex: none; color: var(--link); }
+.nowrap { white-space: nowrap; }
+.piece[open] > summary::before { transform-origin: 40% 55%; }
+@media (min-width: 600px) and (max-width: 899px) { .home-side .idea { max-width: 420px; } }

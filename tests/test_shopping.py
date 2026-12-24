@@ -213,10 +213,10 @@ def test_find_products_with_ai(client, session, piece, monkeypatch):
     assert (product.match, product.note) == ("budget", "Same colour, slimmer leg")
     page = client.get(f"/shopping/pieces/{piece.id}").text
     assert "Relaxed joggers" in page and "Same colour, slimmer leg" in page
-    assert "1 similar offer" in page
+    assert "Similar offers (1) · original not identified" in page
     look = client.get(f"/inspirations/{piece.inspiration_id}").text
     # Ceneo is not a US shop, so nothing required counts as covered.
-    assert "Searched 0 of" in look and "Original not identified" in look
+    assert "Searched 0 of" in look and "original not identified" in look
     assert fake.calls[0]["schema"] is ProductSearch
 
     client.post(f"/shopping/pieces/{piece.id}/find")  # same URL again is not duplicated

@@ -30,7 +30,7 @@
 
 {# The piece as cut out of the look; tapping it opens the whole photo. #}
 {% macro piece_image(piece) %}
-<a class="pimg" href="/media/{{ piece.inspiration.photo }}" data-zoom title="See the whole look">{% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }} in your look" loading="lazy">{% else %}<span class="crop"></span>{% endif %}</a>
+<a class="pimg" href="/media/{{ piece.inspiration.photo }}" data-zoom title="See the whole look">{% if piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="{{ piece.name }} in your look" loading="lazy">{% else %}<img class="crop" src="/media/{{ piece.inspiration.photo|thumb }}" alt="Your look" loading="lazy">{% endif %}</a>
 {% endmacro %}
 
 {# A shown discount that is not below the 30-day lowest gets no "−x%": the 30-day
@@ -51,7 +51,7 @@
   {{ product_photo(p) }}
   <strong>{{ p.title or p.url }}</strong>
   <div>{{ product_price(p) }}</div>
-  <div class="muted small">{{ p.shop }} · {{ size_badge(p) }}</div>
+  <div class="muted small">{{ shop_label(p) }} {{ size_badge(p) }}</div>
 </a>
 {% endmacro %}
 
@@ -104,8 +104,9 @@
 {% endmacro %}
 
 {# The outfit worn today, which can be taken back. #}
-{% macro wearing_now(outfit) %}
+{% macro wearing_now(outfit, ideas=false) %}
 <div class="card wearing"><a href="/outfits/{{ outfit.id }}">{{ fit(outfit.items) }}<span><span class="small muted">Wearing today</span><strong>{{ outfit.title }}</strong></span></a>
+  {% if ideas %}<a class="other-ideas small" href="/outfits/suggest">Other ideas</a>{% endif %}
   <form method="post" action="/outfits/{{ outfit.id }}/worn"><input type="hidden" name="undo" value="1"><button class="linkish" aria-label="Undo wearing {{ outfit.title }}">Undo</button></form></div>
 {% endmacro %}
 
@@ -241,18 +242,29 @@
 </div>
 {% endmacro %}
 
-{# The price of a piece everywhere it is shown: its best buy, with the original and a
-   cheaper but less certain offer named when they are different ones. #}
-{% macro best_buy(piece, best, original, cheapest) %}
-{% if best %}
-<span class="label">{{ 'your pick' if piece.base.chosen_id == best.id else 'best buy' }}{{ ' · the original' if best.match == Match.EXACT }}</span>
-<span class="price">{{ '≈ ' if best.converted }}{{ money(best.local_total, settings().currency) }}</span>
-<span class="hint">{{ 'incl. delivery' if best.shipping_cost else delivery(best) }} · <a href="{{ best.url }}" target="_blank" rel="noopener noreferrer">{{ best.shop }} ↗</a></span>
-{% if original and original.id != best.id %}<span class="hint brand-guess">original {{ '≈ ' if original.converted }}{{ money(original.local_total, settings().currency) }}</span>{% endif %}
-{% if cheapest and cheapest.local_total < best.local_total %}<span class="hint">cheapest {{ '≈ ' if cheapest.converted }}{{ money(cheapest.local_total, settings().currency) }}{% if not cheapest.verified %}, price not confirmed{% elif cheapest.in_my_size is none and cheapest.size_matters %}, size unknown{% endif %}</span>{% endif %}
-{% else %}
-<span class="label">{{ 'no offer to buy' if piece.searched else 'not searched yet' }}</span>
-{% endif %}
+{# What the row of a piece does not say about its best buy: whose pick it is, and the
+   original and a cheaper but less certain offer when they are different ones. #}
+{% macro best_facts(piece, best, original, cheapest) %}
+{% set facts = [] %}
+{% if best and piece.base.chosen_id == best.id %}{% set _ = facts.append('your pick') %}{% endif %}
+{% if best and best.match == Match.EXACT %}{% set _ = facts.append('the best buy is the original') %}{% endif %}
+{% if original and best and original.id != best.id %}{% set _ = facts.append('original ' ~ ('≈ ' if original.converted else '') ~ money(original.local_total, settings().currency)) %}{% endif %}
+{% if cheapest and best and cheapest.local_total < best.local_total %}{% set _ = facts.append('cheapest ' ~ ('≈ ' if cheapest.converted else '') ~ money(cheapest.local_total, settings().currency) ~ (', price not confirmed' if not cheapest.verified else (', size unknown' if cheapest.in_my_size is none and cheapest.size_matters else ''))) %}{% endif %}
+{% if facts %}<p class="small best-facts">{{ facts|join(' · ')|capitalize_first }}</p>{% endif %}
+{% endmacro %}
+
+{# Where an offer is and what is still uncertain about it, in one line. #}
+{% macro offer_line(p, link=false) %}
+{% if link %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" title="{{ p.title }}">{{ shop_label(p) }} ↗</a>{% else %}<span data-shop-name>{{ shop_label(p) }}</span>{% endif %}{% if p.match == Match.SECOND_HAND %} · <span{% if p.may_be_gone %} class="unsure" title="Second-hand offers sell fast, and this one was last checked {{ p.last_checked|days_ago or 'never' }}"{% endif %}>found {{ p.created_at|days_ago }}</span>{% elif not p.verified %} · <span class="unsure">price not confirmed</span>{% endif %} · <span class="nowrap">{{ delivery(p) }}</span>
+{%- endmacro %}
+
+{# Which offers of a piece are shown; the choice is kept for every piece (look.js). #}
+{% macro offer_filters(piece) %}
+<div class="offer-filters chips" role="group" aria-label="Filter offers of {{ piece.name }}">
+  {% for name, label in [('size', 'My size only'), ('verified', 'Price checked'), ('deal', 'Real deals'), ('second-hand', 'Second-hand')] %}
+  <button type="button" class="chip" data-filter="{{ name }}" aria-pressed="false">{{ label }}</button>
+  {% endfor %}
+</div>
 {% endmacro %}
 
 {# Offers the photo check or the owner turned down, each can be brought back. #}

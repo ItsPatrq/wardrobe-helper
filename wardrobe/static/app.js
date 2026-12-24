@@ -124,9 +124,10 @@
   }
 
   function focusDecision(row, value) {
-    var button = row && row.querySelector('.decision[data-value="' + value + '"]');
-    button = button || (row && value === "gone" && row.querySelector('.decision[data-value="skip"]'));
-    if (button) button.focus();
+    if (!row) return;
+    // No such button any more: a link, never another decision that a second Enter would press.
+    var next = row.querySelector('.decision[data-value="' + value + '"]') || row.querySelector("a.button");
+    if (next) next.focus();
   }
 
   function leave(row) {
@@ -180,9 +181,8 @@
       });
       all("[data-want-total]").forEach(function (el) { el.textContent = d.summary.want_total; });
       all("[data-want-ready]").forEach(function (el) { el.textContent = d.summary.want_ready; });
-      all("[data-want-check]").forEach(function (el) {
-        el.textContent = d.summary.counts.want - d.summary.want_ready;
-      });
+      all("[data-want-check]").forEach(function (el) { el.textContent = d.summary.want_check; });
+      all("[data-want-count]").forEach(function (el) { el.textContent = d.summary.want; });
     }
     report(d);
   });

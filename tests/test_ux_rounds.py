@@ -9,13 +9,15 @@ from sqlmodel import select
 
 from tests.test_ux import add_look, offer, tee
 from wardrobe import db, jobs, limits, pricing
+from wardrobe.ai import AIError
 from wardrobe.bought import prefilled_item
-from wardrobe.buying import best_offer, buy_rows, grouped
+from wardrobe.buying import best_offer, buy_rows, grouped, summary
 from wardrobe.models import (
     OWNER_GONE,
     BodyProfile,
     Category,
     Decision,
+    Inspiration,
     InspirationPiece,
     Item,
     Listing,
@@ -593,3 +595,89 @@ def test_the_outfit_worn_today_is_no_idea_any_more(client, session):
     client.post("/outfits", data={"item_id": [1, 2, 3], "wear": "1"})
     page = client.get("/outfits/suggest").text
     assert "That is your only complete outfit" in page and "Wear this today" not in page
+
+
+# ---- Round 6 ----
+
+
+def test_a_filter_never_changes_what_the_wanted_pieces_cost(client, session, ai_on):
+    pieces = add_pieces(session, 3)
+    deal = pieces[0].products[0]
+    deal.lowest_30d, deal.regular_price, deal.in_my_size = deal.price * 2, deal.price * 2, True
+    session.commit()
+    for piece in pieces[1:]:
+        client.post(f"/buy/pieces/{piece.id}/decision", data={"to": "want"})
+    session.expire_all()
+    rows = buy_rows(session)
+    plain = summary(rows)
+    for size, only_deals in ((True, False), (False, True), (True, True)):
+        now = summary(rows, size, only_deals)
+        assert now["want"] == plain["want"] == 2 and now["want_check"] == plain["want_check"] >= 0
+    page = client.get("/buy?show=want&deal=1").text
+    assert "<span data-want-count>2</span> wanted" in page
+    assert "No real deal among the pieces you want." in page and "See 1 to decide" in page
+
+
+def test_a_failed_look_is_called_failed_and_can_be_tried_again(client, session, ai_on, monkeypatch):
+    class Broken:
+        def __getattr__(self, name):
+            def fail(*args, **kwargs):
+                raise AIError("overloaded")
+
+            return fail
+
+    monkeypatch.setattr("wardrobe.ai.get_ai", lambda: Broken())
+    look = Inspiration(photo="x.jpg")
+    session.add(look)
+    session.commit()
+    client.post(f"/inspirations/{look.id}/analyze")
+    job = jobs.all_jobs()[0]
+    assert (job.stage, job.title) == ("failed", "Your new look") and job.error
+    page = client.get("/searches").text
+    assert f'action="/inspirations/{look.id}/shop"' in page and "Try again" in page
+    assert "Search failed" in client.get("/").text
+    newer = jobs.start("look", "Your new look", job.href, inspiration_id=look.id)
+    jobs.finish(newer)
+    assert "Try again" not in client.get("/searches").text
+
+
+def test_a_failed_piece_search_is_repeated_as_it_was(client, session, ai_on):
+    piece = add_pieces(session, 1)[0]
+    look = piece.inspiration_id
+    job = jobs.start("lookalikes (thorough)", "Tee", "/", inspiration_id=look, piece_id=piece.id)
+    jobs.finish(job, "limit")
+    page = client.get("/searches").text
+    assert f'action="/shopping/pieces/{piece.id}/lookalikes"' in page
+    assert 'name="mode" value="thorough"' in page
+
+
+def test_a_look_row_says_how_certain_its_offer_is(client, session, ai_on):
+    piece = add_pieces(session, 1)[0]
+    offer = piece.products[0]
+    offer.shop, offer.verified = "Kaufland.pl (Seller)", False
+    session.commit()
+    page = client.get(f"/inspirations/{piece.inspiration_id}").text
+    assert "Kaufland ↗" in page and "price not confirmed" in page and "+ delivery?" in page
+    assert "for the one piece" in page and "1 piece<" in client.get("/inspirations").text
+
+
+def test_first_steps_lead_back_to_the_list(client, session):
+    def post(url, **data):
+        return client.post(url, data=data, follow_redirects=False).headers["location"]
+
+    assert post("/profile", size_general="S") == "/?done=sizes"
+    assert "Sizes saved" in client.get("/?done=sizes").text
+    for kind in ("top", "bottom", "shoes"):
+        assert post("/wardrobe", name=f"My {kind}", category=kind) == "/?done=item"
+    assert "Your first outfit is ready" in client.get("/?done=item").text
+    assert post("/wardrobe", name="A fourth", category="top").startswith("/wardrobe/")
+    assert '<details class="add-options" open>' in client.get("/inspirations?upload=1").text
+
+
+def test_home_warns_about_second_hand_finds_that_may_be_gone(client, session, ai_on):
+    piece = add_pieces(session, 1)[0]
+    offer = piece.products[0]
+    offer.match, offer.last_checked = Match.SECOND_HAND, utcnow() - timedelta(days=9)
+    session.commit()
+    client.post(f"/buy/pieces/{piece.id}/decision", data={"to": "want"})
+    assert "1 second-hand find may be gone: check it first" in client.get("/").text

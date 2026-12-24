@@ -21,6 +21,7 @@
   <li class="job finished">
     <span class="dot {{ job.stage }}"></span>
     <div><a href="{{ job.href }}">{{ job.title }}</a><span class="muted small"> · {{ job.kind }}</span><br><span class="small muted">{{ job.stage }} after {{ job.seconds|duration }}{% if job.used_five_hour %} · ≈ {{ '%.0f'|format(job.used_five_hour) }}% of 5 h{% endif %}{% if job.error %} — {{ job.error }}{% endif %}</span></div>
+    {% if job.id in again and ai_enabled() %}<form method="post" action="{{ again[job.id].url }}"><input type="hidden" name="mode" value="{{ again[job.id].mode }}"><button class="secondary small" aria-label="Try again: {{ job.title }}">Try again</button></form>{% endif %}
   </li>
   {% endfor %}
 </ul>

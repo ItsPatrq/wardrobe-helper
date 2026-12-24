@@ -23,7 +23,7 @@
       </div>
     </details>
   </form>
-  <details class="add-options"{% if error and url %} open{% endif %}>
+  <details class="add-options"{% if (error and url) or request.query_params.get('upload') %} open{% endif %}>
     <summary>Or upload a photo</summary>
     <form class="stack-sm" method="post" action="/inspirations" enctype="multipart/form-data" data-busy="Uploading…">
       <input type="file" name="photo" accept="image/*" required aria-label="Photo">
@@ -77,7 +77,7 @@
     <div class="media-wrap">{{ photo(insp.photo, insp.title or 'Look', small=true) }}{{ status_badge(insp, exceptions=true) }}{% if insp.id in deals %}<span class="badge deal">real deal</span>{% endif %}</div>
     <strong>{{ insp.title or 'Untitled look' }}</strong>
     <div class="meta">
-      <span class="muted small">{{ insp.pieces|length }} pieces{% set shared = insp.pieces|selectattr('same_as_id')|list %}{% if shared %} · {{ shared|length }} shared{% endif %}</span>
+      <span class="muted small">{{ insp.pieces|length }} piece{{ '' if insp.pieces|length == 1 else 's' }}{% set shared = insp.pieces|selectattr('same_as_id')|list %}{% if shared %} · {{ shared|length }} shared{% endif %}</span>
       {% if total and total.originals_found %}<span class="small">originals <span class="price">{{ money(total.originals, total.currency) }}</span></span>{% elif total %}<span class="small muted">best buys {{ money(total.best, total.currency) }}</span>{% endif %}
     </div>
   </a>

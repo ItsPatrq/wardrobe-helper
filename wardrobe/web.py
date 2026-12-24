@@ -160,6 +160,19 @@ def wardrobe_count() -> int:
         ).one()
 
 
+def starting() -> bool:
+    """Whether home still shows the first steps: no sizes or no look yet."""
+    from sqlmodel import select
+
+    from wardrobe.db import get_engine
+    from wardrobe.models import Inspiration
+
+    if not sizes_known():
+        return True
+    with Session(get_engine()) as session:
+        return session.exec(select(Inspiration.id).limit(1)).first() is None
+
+
 def sizes_known() -> bool:
     """Whether the owner told their sizes, which shops are searched for."""
     from wardrobe.db import get_engine
@@ -284,6 +297,7 @@ templates.env.globals.update(
     price_chart=price_chart,
     wardrobe_count=wardrobe_count,
     sizes_known=sizes_known,
+    starting=starting,
     best_offer=best_offer,
     shop_label=shop_label,
     usage_estimate=jobs.estimate,
@@ -292,6 +306,7 @@ templates.env.filters["query"] = lambda values: (
     "?" + urlencode({k: v for k, v in values.items() if v}) if any(values.values()) else ""
 )
 templates.env.filters["money"] = format_money
+templates.env.filters["capitalize_first"] = lambda text: text[:1].upper() + text[1:]
 templates.env.filters["days_ago"] = days_ago
 templates.env.filters["duration"] = lambda seconds: f"{seconds // 60}:{seconds % 60:02d}"
 

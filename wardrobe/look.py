@@ -57,6 +57,9 @@ def set_status(session: Session, inspiration: Inspiration, status: LookStatus, d
     session.add(inspiration)
     session.commit()
     if job := jobs.get(jobs.CURRENT_JOB.get() or 0):
+        job.title = inspiration.title or job.title  # known once the look was identified
+        if status == LookStatus.FAILED:
+            job.error = detail[:300]
         jobs.set_stage(job, detail or STAGES.get(status, status.value))
 
 
@@ -73,7 +76,7 @@ def look_job(inspiration: Inspiration) -> jobs.Job:
     for job in jobs.active_for(inspiration_id=inspiration.id):
         if job.kind == "look":
             return job
-    title = inspiration.title or f"Look #{inspiration.id}"
+    title = inspiration.title or "Your new look"
     return jobs.start(
         "look", title, f"/inspirations/{inspiration.id}", inspiration_id=inspiration.id
     )
@@ -182,6 +185,9 @@ def process_one(
         errors = shop_pieces(session, inspiration, ai, mode) if shop and inspiration.pieces else []
         if jobs.cancelled():
             raise SearchCancelled()
+        job = jobs.get(jobs.CURRENT_JOB.get() or 0)
+        if job and errors and len(errors) >= len(inspiration.pieces):  # nothing was searched
+            job.error = errors[0][:300]
         set_status(session, inspiration, LookStatus.DONE, "; ".join(errors)[:500])
     except SearchCancelled:
         set_status(session, inspiration, LookStatus.IDLE, CANCELLED)

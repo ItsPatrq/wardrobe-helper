@@ -20,8 +20,8 @@
 <div class="grid ideas">
   {% for s in suggestions %}{{ suggestion_card(s, mode) }}
   {% else %}
-  <div class="card empty"><p>{% if mode == 'ai' %}No ideas this time. Your request is still below.{% elif skip %}That was every combination.{% elif wearing %}That is your only complete outfit. Add another top or trousers for more.{% else %}An outfit needs at least one top, one pair of trousers and one pair of shoes that match these choices.{% endif %}</p>
-    <div class="row">{% if skip %}<a class="button" href="{{ url(level, season.value) }}">Back to the best ones</a>{% elif mode == 'rules' %}{% if level or season.value != 'all' %}<a class="button" href="{{ url('', 'all') }}">Show any season, any style</a>{% endif %}<a class="button secondary" href="/wardrobe/new">Add clothes</a>{% endif %}</div></div>
+  <div class="card empty"><p>{% if mode == 'ai' %}No ideas this time. Your request is still below.{% elif skip %}That was every combination.{% elif elsewhere %}No outfit matches these choices.{% elif wearing %}That is your only complete outfit. Add another top or trousers for more.{% else %}An outfit needs at least one top, one pair of trousers and one pair of shoes.{% endif %}</p>
+    <div class="row">{% if skip %}<a class="button" href="{{ url(level, season.value) }}">Back to the best ones</a>{% elif mode == 'rules' %}{% if elsewhere %}<a class="button" href="{{ url('', 'all') }}">Show any season, any style</a>{% endif %}<a class="button{{ ' secondary' if elsewhere }}" href="/wardrobe/new">Add clothes</a>{% endif %}</div></div>
   {% endfor %}
 </div>
 {% if next_skip %}<p class="center"><a class="button secondary" href="{{ url(level, season.value, next_skip) }}">Show others</a></p>{% endif %}

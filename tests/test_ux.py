@@ -314,7 +314,7 @@ def test_look_page_summary_and_empty_wardrobe(client, session, ai_on):
     session.add(offer(piece, "https://b.pl/2", 100.0, in_my_size=True))
     session.commit()
     page = client.get(f"/inspirations/{piece.inspiration_id}").text
-    assert "Best buy per piece" in page and 'data-filter="size"' in page
+    assert "Best buy per piece" in page and 'data-filter="size"' not in page  # one offer
     assert "Recreate with my clothes" not in page  # nothing in the wardrobe to recreate with
     session.add(Item(name="Tee"))
     session.commit()

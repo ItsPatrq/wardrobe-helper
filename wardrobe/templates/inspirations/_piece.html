@@ -4,18 +4,22 @@
 {% set piece_jobs = jobs_by_piece.get(piece.base.id, []) %}
 {% set count = piece.originals|length + piece.alternatives|length %}
 <li id="piece-{{ piece.id }}" data-decided="{{ piece.base.decision.value or 'none' }}" data-refresh-piece="{{ piece.base.id }}">
-  {% if best %}<a class="summary-photo" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{ offer_image(best) }}</a>{% endif %}
+  <a class="summary-photo" href="#piece-{{ piece.id }}" tabindex="-1" aria-hidden="true">
+    <span class="oimg{{ ' summary-crop' if best }}"><img src="/media/{{ piece.crop or piece.inspiration.photo|thumb }}" alt="" loading="lazy"></span>
+    {% if best %}{{ offer_image(best) }}{% endif %}
+  </a>
   <div class="summary-text">
     <h3 class="summary-name"><a href="#piece-{{ piece.id }}">{{ piece.name }}</a></h3>
     {% if best %}
-    <span class="row"><a class="summary-offer" href="{{ best.url }}" target="_blank" rel="noopener noreferrer" title="{{ best.title }}"><span class="price">{{ product_price(best) }}</span> <span class="muted small">{{ best.shop }} ↗</span></a> {{ size_badge(best) }}</span>
+    <span class="row"><span class="price">{{ product_price(best) }}</span> {{ size_badge(best) }}</span>
+    <span class="small muted">{{ offer_line(best, link=true) }}</span>
     {% elif piece.searched %}<span class="muted small">no offer to buy</span>
     {% else %}<span><span class="badge unsearched">not searched yet</span></span>{% endif %}
   </div>
   {{ decision_buttons(piece) }}
   {% for job in piece_jobs %}{{ job_bar(job) }}{% endfor %}
   <details class="piece"{% if pieces|length == 1 %} open{% endif %}>
-    <summary>{{ '%d offer%s'|format(count, '' if count == 1 else 's') if count else 'Details and search' }}<span class="visually-hidden"> of {{ piece.name }}</span></summary>
+    <summary><span data-offers="{{ count }}">{{ '%d offer%s'|format(count, '' if count == 1 else 's') if count else 'Details and search' }}</span><span class="visually-hidden"> of {{ piece.name }}</span></summary>
     <div class="piece-body">
     <div class="piece-head">
       {{ piece_image(piece) }}
@@ -23,29 +27,29 @@
         <p class="facts">{{ piece.category.value }}{% for v in [piece.color, piece.material, piece.fit] if v %} · {{ v }}{% endfor %}{% if piece.brand_guess %} · <strong class="brand-guess">{{ piece.brand_guess }}</strong>{% endif %}</p>
         {% if piece.signature %}<p class="must"><span>Must have</span> {{ piece.signature }}</p>{% endif %}
         {% if piece.details %}<p class="muted small clamp" title="{{ piece.details }}">{{ piece.details }}</p>{% endif %}
+        {{ best_facts(piece, best, original, cheapest) }}
         {% if piece.same_as %}<p class="small muted">Same piece as in <a href="/inspirations/{{ piece.same_as.inspiration_id }}#piece-{{ piece.same_as.id }}">another look</a>: searched once, offers shared.</p>{% endif %}
         {% for item in piece.items %}<p><a class="badge done" href="/wardrobe/{{ item.id }}">In your wardrobe: {{ item.name }}</a></p>{% endfor %}
       </div>
-      <div class="best">{{ best_buy(piece, best, original, cheapest) }}</div>
     </div>
 
+    {% if count >= 4 %}{{ offer_filters(piece) }}{% endif %}
     <p class="filtered-note muted small" hidden>No offer of this piece matches the filters above.</p>
     {% if piece.originals %}
     <div class="original">
       <div class="section-label">The original · 1:1 item from the photo</div>
       <div class="offers offers-original">{% for p in piece.originals %}{{ offer_card(p, original and p.id == original.id, 'Cheapest original', spotlight=true) }}{% endfor %}</div>
     </div>
-    {% elif not working and not piece_jobs %}
-    <p class="empty-note">{% if not piece.searched %}No shop has been checked for this piece yet.{% else %}Original not identified{% if piece.brand_guess %} ({{ piece.brand_guess }} is visible, the model is not){% endif %}{% if piece.alternatives %} · {{ piece.alternatives|length }} similar offer{{ '' if piece.alternatives|length == 1 else 's' }}{% endif %}{% endif %}</p>
+    {% elif not piece.alternatives and not working and not piece_jobs %}
+    <p class="empty-note">{{ 'No offers found.' if piece.searched else 'No shop has been checked for this piece yet.' }}{% if piece.searched and ai_enabled() %} Try a thorough search, or find it yourself below.{% endif %}</p>
     {% endif %}
     {% if piece.alternatives %}
     <div class="alternatives">
-      <div class="section-label">Alternatives, not the original ({{ piece.alternatives|length }})</div>
+      <div class="section-label">{% if piece.originals %}Alternatives, not the original ({{ piece.alternatives|length }}){% else %}Similar offers ({{ piece.alternatives|length }}) · original not identified{% endif %}</div>
       <div class="offers">{% for p in piece.alternatives %}{{ offer_card(p, best and p.id == best.id, 'Best buy') }}{% endfor %}</div>
     </div>
     {% endif %}
     {{ turned_down(piece) }}
-    {% if not piece.base.products and piece.searched and not working and not piece_jobs %}<p class="muted small">No offers found.{% if ai_enabled() %} Try a thorough search, or find it yourself below.{% endif %}</p>{% endif %}
 
     {% if matches %}
     <div class="owned"><span class="muted">You already own:</span>

@@ -9,9 +9,9 @@
 
 {% if nothing %}{% include "buy/_nothing.html" %}{% else %}
 <p class="buy-summary">
-  <span><strong data-want-total>{{ money(summary.want_total, settings().currency) }}</strong>{% if summary.want_delivery %} + delivery{% endif %} for <span data-count="want">{{ counts.want }}</span> wanted</span>
+  <span><strong data-want-total>{{ money(summary.want_total, settings().currency) }}</strong>{% if summary.want_delivery %} + delivery{% endif %} for <span data-want-count>{{ summary.want }}</span> wanted</span>
   <span title="Your size and the price are confirmed, second-hand ones within the last 3 days"><strong data-want-ready>{{ summary.want_ready }}</strong> ready to buy</span>
-  <span title="The size or the price still has to be checked in the shop"><strong data-want-check>{{ counts.want - summary.want_ready }}</strong> to confirm</span>
+  <span title="The size or the price still has to be checked in the shop"><strong data-want-check>{{ summary.want_check }}</strong> to confirm</span>
   {% if summary.unfound %}<a href="/buy/unfound">{{ summary.unfound }} not found yet →</a>{% endif %}
 </p>
 
@@ -37,7 +37,9 @@
 <div data-show="{{ show }}">
 {% include "buy/_groups.html" %}
 <div class="card empty" data-empty{% if groups %} hidden{% endif %}>
-  {% if deal %}<p>No real deal here right now.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show everything</a>
+  {% set other, place = ('open', 'to decide') if show == 'want' else ('want', 'you want') %}
+  {% if deal and show in ('open', 'want') and counts[other] %}<p>No real deal among the pieces {{ 'you want' if show == 'want' else 'to decide' }}.</p><a class="button" href="?show={{ other }}&deal=1">See {{ counts[other] }} {{ place }}</a>
+  {% elif deal %}<p>No real deal here right now.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show everything</a>
   {% elif size %}<p>No piece here has an offer confirmed in your size.</p><a class="button secondary" href="?show={{ show }}&group={{ group }}">Show all sizes</a>
   {% elif show == 'open' %}<p><strong>Everything is decided.</strong> Add a look to find more pieces.</p><div class="row"><a class="button" href="/inspirations">Add a look</a> <a class="button secondary" href="?show=want">See what you want</a></div>
   {% elif show == 'want' %}<p>Nothing on your list yet. Press <strong>Want</strong> on a piece and it lands here with its price.</p><a class="button" href="?show=open">See what to decide</a>

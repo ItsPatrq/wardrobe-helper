@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from sqlmodel import col, func, select
 
 from wardrobe.bought import decide, mark_bought, photo_for, prefilled_item
+from wardrobe.catalogue import owned_items
 from wardrobe.models import (
     WEAR_ORDER,
     Category,
@@ -22,7 +23,7 @@ from wardrobe.models import (
 )
 from wardrobe.profile import get_profile, usual_size
 from wardrobe.storage import NotAnImage, delete_media, save_image
-from wardrobe.web import SessionDep, get_or_404, templates
+from wardrobe.web import SessionDep, get_or_404, starting, templates
 
 router = APIRouter(prefix="/wardrobe", tags=["wardrobe"])
 
@@ -130,7 +131,11 @@ def create_item(
     mark_bought(product)
     session.add(item)
     session.commit()
-    target = f"/wardrobe/new?added={item.id}" if another else f"/wardrobe/{item.id}"
+    if another:
+        target = f"/wardrobe/new?added={item.id}"
+    else:
+        first_steps = product is None and starting() and len(owned_items(session)) <= 3
+        target = "/?done=item" if first_steps else f"/wardrobe/{item.id}"
     return RedirectResponse(target, status_code=303)
 
 

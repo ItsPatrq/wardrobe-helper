@@ -27,7 +27,8 @@ def first_idea(session) -> Suggestion | None:
 
 
 @router.get("/")
-def home(request: Request, session: SessionDep):
+def home(request: Request, session: SessionDep, done: str = ""):
+    """``done``: the first step just finished, to say so and go on with the next one."""
     owned = Item.status == ItemStatus.OWNED
     rows = buy_rows(session)
     wearing = worn_today(session)
@@ -37,6 +38,7 @@ def home(request: Request, session: SessionDep):
         "home.html",
         {
             "item_count": session.exec(select(func.count(col(Item.id))).where(owned)).one(),
+            "done": done,
             "summary": summary(rows),
             "waiting": [row for row in to_decide(rows) if row.piece.crop][:3],
             "running": [job for job in recent if job.active],

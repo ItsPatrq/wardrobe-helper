@@ -160,8 +160,8 @@ def test_upload_analyses_with_ai(client, session, fake_ai):
     alternatives_at = page.index("Alternatives, not the original (2)")
     assert alternatives_at > page.index("Cheapest original")
     assert page.index("Best buy</span>") > alternatives_at
-    assert "original 139.00 PLN" in page  # named beside the best buy
-    assert "Pants" not in page and "Original not identified" in page  # sweatpants: no original
+    assert "Original 139.00 PLN" in page  # named with the best buy
+    assert "Pants" not in page and "No offers found." in page  # sweatpants: no original
     assert "Plain, no logo" in page and "19.99 PLN" in page
 
 
@@ -458,4 +458,4 @@ def test_unsearched_pieces_are_flagged(client, session):
     piece.sources_checked = "Zara"  # searched, nothing found
     session.commit()
     page = client.get(f"/inspirations/{insp.id}").text
-    assert "not searched yet" not in page and "Original not identified" in page
+    assert "not searched yet" not in page and "No offers found" in page

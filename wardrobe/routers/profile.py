@@ -14,7 +14,7 @@ from wardrobe.profile import (
     get_profile,
     owner_gender,
 )
-from wardrobe.web import SessionDep, redirect, templates
+from wardrobe.web import SessionDep, redirect, sizes_known, starting, templates
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -57,6 +57,7 @@ def show_profile(request: Request, session: SessionDep, saved: bool = False):
 @router.post("")
 async def save_profile(request: Request, session: SessionDep):
     form = await request.form()
+    first_steps = starting()
     profile = get_profile(session)
     wrong = {}
     for field, _, _ in MEASUREMENTS:
@@ -76,4 +77,6 @@ async def save_profile(request: Request, session: SessionDep):
     owner_gender.cache_clear()
     if wrong:
         return profile_page(request, profile, saved=True, wrong=wrong)
+    if first_steps and sizes_known():
+        return redirect("/?done=sizes")
     return redirect("/profile?saved=1")

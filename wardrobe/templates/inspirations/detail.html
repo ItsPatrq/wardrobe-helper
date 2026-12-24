@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, decision_buttons, offer_image, follow_offer, piece_image, product_price, size_badge, best_buy, turned_down, coverage, piece_fields %}
+{% from "_macros.html" import photo, error_banner, money, offer_card, status_badge, search_menu, job_bar, manual_search_panel, decision_buttons, offer_filters, offer_image, offer_line, follow_offer, piece_image, product_price, size_badge, best_facts, turned_down, coverage, piece_fields %}
 {% block title %}{{ inspiration.title or 'Look' }}{% endblock %}
 {% block content %}
 {{ error_banner(error) }}
@@ -23,7 +23,7 @@
     {% include "inspirations/_progress.html" %}
     {% elif inspiration.status == LookStatus.FAILED %}
     <div class="card error look-failed">
-      <strong>{{ 'The search failed. What was found before is still here.' if pieces else 'The AI did not answer, so no pieces were found yet.' }}</strong>
+      <strong>{{ 'The AI search failed. Your pieces are kept.' if pieces else 'The AI did not answer, so no pieces were found yet.' }}</strong>
       {% if ai_enabled() %}<form method="post" action="/inspirations/{{ inspiration.id }}/{{ 'shop' if pieces else 'analyze' }}">{% if pieces %}<input type="hidden" name="mode" value="quick">{% endif %}<button>Try again</button></form>{% endif %}
       <details><summary>What went wrong</summary><p class="small">{{ inspiration.status_detail }}</p></details>
     </div>
@@ -40,16 +40,9 @@
       </div>
       {% if total %}
       {% set approx = '≈ ' if total.approximate else '' %}
-      <p class="look-total" id="look-total" data-refresh-offers><span><strong class="price">{{ approx }}{{ money(total.best, total.currency) }}</strong> for {{ 'all %d'|format(total.pieces) if total.priced_pieces == total.pieces else '%d of %d'|format(total.priced_pieces, total.pieces) }} pieces{{ ' + delivery' if total.plus_shipping }}</span>
+      <p class="look-total" id="look-total" data-refresh-offers><span><strong class="price">{{ approx }}{{ money(total.best, total.currency) }}</strong> for {{ 'the one piece' if total.pieces == 1 else ('all %d'|format(total.pieces) if total.priced_pieces == total.pieces else '%d of %d'|format(total.priced_pieces, total.pieces)) ~ ' pieces' }}{{ ' + delivery' if total.plus_shipping }}</span>
         {% if total.originals_found %}<span class="original-total"><strong>{{ approx }}{{ money(total.originals, total.currency) }}</strong> for the originals ({{ total.originals_found }} of {{ total.pieces }} found)</span>{% else %}<span class="muted">no original found</span>{% endif %}</p>
       {% endif %}
-      <div class="offer-filters chips" role="group" aria-label="Filter offers">
-        <span class="muted small">Show offers:</span>
-        <button type="button" class="chip" data-filter="size" aria-pressed="false">My size only</button>
-        <button type="button" class="chip" data-filter="verified" aria-pressed="false">Price checked</button>
-        <button type="button" class="chip" data-filter="deal" aria-pressed="false">Real deals</button>
-        <button type="button" class="chip" data-filter="second-hand" aria-pressed="false">Second-hand</button>
-      </div>
       <ul class="pieces">{% for piece, matches in pieces %}{% include "inspirations/_piece.html" %}{% endfor %}</ul>
     </section>
     {% else %}

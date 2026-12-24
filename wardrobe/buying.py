@@ -162,12 +162,16 @@ def shown_in(rows: list[BuyRow], show: str, size: bool = False, deal: bool = Fal
 
 
 def summary(rows: list[BuyRow], size: bool = False, deal: bool = False) -> dict:
-    """Tab counts, and what the pieces marked "want" cost."""
+    """Tab counts, for what is shown; and what all pieces marked "want" cost."""
     want = shown_in(rows, "want")
+    ready = sum(row.ready for row in want)
     return {
         "counts": {name: len(shown_in(rows, name, size, deal)) for name in DECISION_FILTERS},
         "want_total": total(want),
-        "want_ready": sum(row.ready for row in want),
+        "want": len(want),
+        "want_ready": ready,
+        "want_check": len(want) - ready,
+        "want_gone": sum(bool(row.best and row.best.may_be_gone) for row in want),
         "want_delivery": any(row.best and row.best.shipping_cost is None for row in want),
         "unfound": len(unfound(rows)),
     }
