@@ -1,30 +1,31 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo %}
+{% from "_macros.html" import photo, photo_tile, error_banner %}
 {% block title %}Lookbook{% endblock %}
 {% block content %}
 <h1>Lookbook</h1>
-<form class="card stack" method="post" action="/lookbook" enctype="multipart/form-data">
-  <strong>Add a photo of you in an outfit</strong>
-  <label>Photo <input type="file" name="photo" accept="image/*" required></label>
-  <label>Date <input type="date" name="taken_on" value="{{ today }}" required></label>
-  <label>Outfit
-    <select name="outfit_id">
-      <option value="">— none / tag items later —</option>
-      {% for o in outfits %}<option value="{{ o.id }}">{{ o.name or 'Outfit #%d' % o.id }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Notes <input name="notes" placeholder="Where, how it felt…"></label>
-  <div><button>Add</button></div>
-</form>
-<div class="grid" style="margin-top: 1rem">
+{{ error_banner(error) }}
+<details class="card add-photo"{% if not looks or error %} open{% endif %}>
+  <summary>Add a photo of you in an outfit</summary>
+  <form class="stack" method="post" action="/lookbook" enctype="multipart/form-data" data-busy="Uploading…">
+    <div>{{ photo_tile(required=true) }}</div>
+    <label>Date <input type="date" name="taken_on" value="{{ today }}" max="{{ today }}" required></label>
+    <label>Outfit
+      <select name="outfit_id">
+        <option value="">None: pick the clothes later</option>
+        {% for o in outfits %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Notes <input name="notes" placeholder="Where, how it felt…"></label>
+    <div><button>Add photo</button></div>
+  </form>
+</details>
+<div class="grid tight">
   {% for look in looks %}
   <a class="card" href="/lookbook/{{ look.id }}">
-    {{ photo(look.photo, 'Look', small=true) }}
-    <strong>{{ look.taken_on }}</strong>
-    <div class="muted">{{ look.items|length }} items{% if look.rating %} · {{ '★' * look.rating }}{% endif %}</div>
+    {{ photo(look.photo, 'You on ' ~ look.taken_on|long_date, small=true) }}
+    <strong>{{ look.taken_on|long_date }}</strong>
+    <span class="muted small">{{ look.items|length }} items{% if look.rating %} · {{ '★' * look.rating }}{% endif %}</span>
   </a>
-  {% else %}
-  <p class="muted">No photos yet.</p>
   {% endfor %}
 </div>
 {% endblock %}

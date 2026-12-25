@@ -5,13 +5,13 @@
 <h1>Your stylist</h1>
 {{ error_banner(error) }}
 {% if not ai_enabled() %}<p class="card error">The stylist needs an AI provider. {{ ai_not_configured }}</p>{% endif %}
-<form class="card stack" method="post" action="/stylist">
-  <label>Ask anything <textarea name="message" rows="3" required placeholder="What should I wear to a friend's wedding in October? / What one item would add the most to my wardrobe?"></textarea></label>
+<form class="card stack" method="post" action="/stylist" data-busy="Thinking…">
+  <label>Ask anything <textarea name="message" rows="3" required placeholder="What should I wear to a friend's wedding in October? / What one item would add the most to my wardrobe?">{{ message }}</textarea></label>
   <div><button>Ask</button></div>
 </form>
 <h2>Past conversations</h2>
-<ul>
-  {% for c in conversations %}<li><a href="/stylist/{{ c.id }}">{{ c.title or 'Conversation' }}</a> <span class="muted">{{ c.created_at.strftime('%Y-%m-%d') }}</span></li>
+<ul class="plain-list">
+  {% for c in conversations %}<li><a href="/stylist/{{ c.id }}">{{ c.title or 'Conversation' }}</a> <span class="muted">{{ c.created_at|long_date }}</span></li>
   {% else %}<li class="muted">None yet.</li>{% endfor %}
 </ul>
 {% endblock %}

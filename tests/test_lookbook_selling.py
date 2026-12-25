@@ -69,7 +69,7 @@ def test_look_from_outfit_tags_items_and_counts_wear(client, session, tee):
     session.refresh(tee)
     assert tee.times_worn == 1
     assert "Basic" in client.get(f"/lookbook/{look.id}").text
-    assert "2026-11-01" in client.get("/lookbook").text
+    assert "Sunday 1 November" in client.get("/lookbook").text
 
 
 def test_edit_items_feedback_and_delete(client, session, tee, enable_ai):
@@ -80,9 +80,10 @@ def test_edit_items_feedback_and_delete(client, session, tee, enable_ai):
     assert (look.notes, look.rating, [i.id for i in look.items]) == ("wedding", 4, [tee.id])
 
     fake = enable_ai(LookFeedback(verdict="Sharp.", works=["fit"], improve=["roll sleeves"]))
-    client.post(f"/lookbook/{lid}/feedback")
+    client.post(f"/lookbook/{lid}/feedback", data={"item_id": [tee.id], "notes": "gala"})
     session.expire_all()
-    assert "• roll sleeves" in session.get(LookPhoto, lid).ai_feedback
+    look = session.get(LookPhoto, lid)
+    assert "• roll sleeves" in look.ai_feedback and look.notes == "gala"  # saved before asking
     assert "#%d White tee" % tee.id in fake.calls[0]["instructions"]  # noqa: UP031
 
     client.post(f"/lookbook/{lid}/delete")
@@ -104,12 +105,15 @@ def test_heuristic_value_uses_condition_and_age(tee):
 
 
 def test_value_offline_and_with_ai(client, session, tee, enable_ai):
-    client.post(f"/selling/items/{tee.id}/value")
+    typed = {"platform": "OLX", "title": "My title", "description": "My words"}
+    page = client.post(f"/selling/items/{tee.id}/value", data=typed).text
+    assert "Could not look up the price" in page and "My words" in page
     session.refresh(tee)
-    assert tee.estimated_value == heuristic_value(tee)
+    assert tee.estimated_value is None
 
     enable_ai(Valuation(low=30, high=50, suggested_price=45, reasoning="Similar COS tees."))
-    client.post(f"/selling/items/{tee.id}/value")
+    page = client.post(f"/selling/items/{tee.id}/value", data=typed).text
+    assert "My words" in page and 'value="45"' in page
     session.refresh(tee)
     assert tee.estimated_value == 45 and "Similar COS tees." in tee.valuation_note
     assert "45" in client.get("/selling").text

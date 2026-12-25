@@ -1,0 +1,24 @@
+{# A wanted piece while shopping: open the offer, then say how it went. #}
+{% from "_macros.html" import offer_image, offer_line, piece_image, product_price, size_badge %}
+{% set p = row.best %}{% set piece = row.piece %}
+{% set look_href = '/inspirations/%d#piece-%d'|format(row.looks[0].id, piece.id) %}
+{% macro act(action, name, value, label, style, key) %}<form method="post" action="{{ action }}" hx-post="{{ action }}" hx-swap="none"><input type="hidden" name="{{ name }}" value="{{ value }}"><button class="{{ style }} small decision" data-value="{{ key }}" aria-label="{{ label }}: {{ piece.name }}">{{ label }}</button></form>{% endmacro %}
+<li class="buy-row shop-row" id="buy-{{ piece.id }}" data-decided="{{ row.decision.value or 'none' }}" data-refresh-piece="{{ piece.id }}" data-refresh-url="/buy/pieces/{{ piece.id }}/row?shopping=1"{% if p %} data-shop="{{ shop_label(p) }}"{% endif %}>
+  {% if p %}<a class="shop-photo" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">{{ offer_image(p) }}</a>{% else %}<span class="shop-photo">{{ piece_image(piece) }}</span>{% endif %}
+  <div class="shop-what">
+    <h3 class="buy-name"><a href="{{ look_href }}">{{ piece.name }}</a></h3>
+    {% if p %}
+    <span class="row"><span class="price">{{ product_price(p) }}</span> {{ size_badge(p) }}</span>
+    <span class="small muted">{{ offer_line(p) }}{% if row.offers > 1 %} · <a href="{{ look_href }}">{{ row.offers - 1 }} more</a>{% endif %}</span>
+    {% else %}
+    <span class="small muted">No offer left you can buy.</span>
+    {% endif %}
+  </div>
+  <div class="shop-actions" role="group" aria-label="{{ piece.name }}">
+    {% if p %}<a class="button small" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open {{ piece.name }} at {{ shop_label(p) }}">Open ↗</a>
+    {% else %}<a class="button small" href="{{ look_href }}">Search again</a>{% endif %}
+    {{ act('/buy/pieces/%d/decision'|format(piece.id), 'to', 'bought', 'Bought it', 'secondary', 'bought') }}
+    {% if p %}{{ act('/shopping/products/%d/reject'|format(p.id), 'gone', '1', 'Gone', 'ghost', 'gone') }}{% endif %}
+    {{ act('/buy/pieces/%d/decision'|format(piece.id), 'to', 'skip', "Don't want it", 'ghost', 'skip') }}
+  </div>
+</li>

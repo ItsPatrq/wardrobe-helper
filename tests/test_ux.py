@@ -41,8 +41,8 @@ def offer(piece, url, price, **extra):
     return Product(url=url, piece_id=piece.id, price=price, currency="PLN", **extra)
 
 
-def tee():
-    return InspirationPiece(name="White tee", category=Category.TOP, sources_checked="Allegro")
+def tee(name="White tee"):
+    return InspirationPiece(name=name, category=Category.TOP, sources_checked="Allegro")
 
 
 # ---- Buy list ----
@@ -71,18 +71,19 @@ def test_buy_list_shows_each_piece_once_and_records_decisions(client, session, a
     assert page.count('id="buy-') == 1 and "in 2 looks" in page
     assert "100.00 PLN" in page
 
-    client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "want"})
+    client.post(f"/buy/pieces/{first.id}/decision", data={"to": "want"})
     session.refresh(first)
     assert first.decision == Decision.WANT
-    assert "1 piece marked" in client.get("/buy").text
+    assert 'id="buy-' not in client.get("/buy").text  # decided: not on "to decide" any more
+    assert 'id="buy-' in client.get("/buy?show=want").text
 
-    client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "bought"})
+    client.post(f"/buy/pieces/{first.id}/decision", data={"to": "bought"})
     session.expire_all()
     assert session.exec(select(Product)).one().tracked is False  # bought: no more checks
     assert 'id="buy-' not in client.get("/buy").text  # "to decide" hides bought pieces
     assert 'id="buy-' in client.get("/buy?show=bought").text
 
-    client.post(f"/buy/pieces/{first.id}/decision", data={"decision": "bought"})  # undo
+    client.post(f"/buy/pieces/{first.id}/decision", data={"to": "none"})  # undo
     session.expire_all()
     assert session.get(InspirationPiece, first.id).decision == Decision.NONE
 
@@ -201,7 +202,8 @@ def test_jobs_of_dead_processes_end_as_interrupted(client, session, monkeypatch)
 
 def test_usage_estimates_come_from_finished_jobs(client, session):
     for used in (10.0, 20.0, 30.0):
-        session.add(JobRecord(kind="search (thorough)", used_five_hour=used, finished=time.time()))
+        session.add(JobRecord(kind="search (thorough)", stage="done", used_five_hour=used,
+                              finished=time.time()))  # fmt: skip
     session.commit()
     assert jobs.estimate("search (thorough)") == 20.0
     assert jobs.estimate("search (quick)") is None
@@ -313,7 +315,7 @@ def test_look_page_summary_and_empty_wardrobe(client, session, ai_on):
     session.add(offer(piece, "https://b.pl/2", 100.0, in_my_size=True))
     session.commit()
     page = client.get(f"/inspirations/{piece.inspiration_id}").text
-    assert "Best buy per piece" in page and 'data-filter="size"' in page
+    assert "Best buy per piece" in page and 'data-filter="size"' not in page  # one offer
     assert "Recreate with my clothes" not in page  # nothing in the wardrobe to recreate with
     session.add(Item(name="Tee"))
     session.commit()
@@ -322,8 +324,13 @@ def test_look_page_summary_and_empty_wardrobe(client, session, ai_on):
 
 def test_navigation_groups_and_onboarding(client):
     page = client.get("/").text
-    assert "Your wardrobe is empty" in page
-    assert ">Buy list</a>" in page and "nav-more" in page and "add clothes first" in page
+    assert "Start here" in page and "Set your sizes" in page and "Add a look you like" in page
+    assert (
+        ">Buy list</a>" in page
+        and ">Outfits</a>" in page
+        and "nav-more" in page
+        and "add clothes first" in page
+    )
 
 
 def test_ai_off_banner_and_disabled_search_buttons(client, session):

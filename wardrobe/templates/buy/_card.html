@@ -1,0 +1,42 @@
+{% from "_macros.html" import product_price, offer_image, piece_image, size_badge, check_flag, delivery, money, item_photo %}
+{% set p = row.best %}{% set piece = row.piece %}{% set look = row.looks[0] %}
+{% set url = '/buy/pieces/%d'|format(piece.id) %}
+<article class="dk-card" data-piece="{{ piece.id }}" data-price="{{ p.local_total if p else 0 }}" aria-labelledby="dk-name">
+  <div class="dk-photos">
+    <figure>{{ piece_image(piece, wide=true) }}<figcaption>Your look</figcaption></figure>
+    <figure>{% if p %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open this offer at {{ p.shop }}">{{ offer_image(p) }}</a>{% else %}<span class="oimg"></span>{% endif %}<figcaption>This offer</figcaption></figure>
+  </div>
+  <div class="dk-info">
+    <h1 id="dk-name" tabindex="-1">{{ piece.name }}</h1>
+    <p class="muted small">from <a href="/inspirations/{{ look.id }}#piece-{{ piece.id }}">{{ look.title or 'Untitled look' }}</a>{% if row.looks|length > 1 %} and {{ row.looks|length - 1 }} more{% endif %}</p>
+    {% if p %}
+    <p class="row"><span class="price">{{ product_price(p) }}</span> <span class="muted small">{{ delivery(p) }}</span> {{ size_badge(p) }}{% if piece.chosen_id == p.id %} <span class="tag">your pick</span>{% endif %}</p>
+    {% if news %}<p class="small news">{{ news }}</p>{% endif %}
+    <a class="buy-title" href="{{ p.url }}" target="_blank" rel="noopener noreferrer" data-act="open">{{ p.title or p.url }} ↗</a>
+    <p class="flags small"><span>{{ p.shop }}{% if p.match == Match.SECOND_HAND %} · second-hand, found {{ p.created_at|days_ago }}{% elif p.match == Match.EXACT %} · the original{% endif %}</span> {{ check_flag(p) }}</p>
+    {% if p.may_be_gone %}{% set new = piece.offers()|selectattr('buyable')|rejectattr('match', 'eq', Match.SECOND_HAND)|first %}{% if new %}<p class="small muted">New from {{ money(new.local_total, settings().currency) }} at {{ shop_label(new) }}</p>{% endif %}{% endif %}
+    {% else %}
+    <p>No offer left that you can buy. Skip it, or keep it for a deeper search.</p>
+    {% endif %}
+    {% if own %}<form class="own-like" method="post" action="/inspirations/pieces/{{ piece.id }}/owned"><input type="hidden" name="item_id" value="{{ own.id }}">{{ item_photo(own) }}<span class="small"><strong>You own one like this</strong><a href="/wardrobe/{{ own.id }}">{{ own.name }}</a></span><button class="secondary small" data-act="own" aria-label="Use mine: {{ own.name }}">Use mine</button></form>{% endif %}
+    <div class="buy-links small">
+      {% if p %}<form method="post" action="/shopping/products/{{ p.id }}/reject"><button class="linkish" data-act="reject">Not like the photo</button></form>{% endif %}
+      {% set others = piece.offers()|selectattr('buyable')|list %}
+      {% if others|length > 1 %}<button type="button" class="linkish" data-act="offers" aria-expanded="false" aria-controls="dk-offers">{{ others|length - 1 }} more offer{{ '' if others|length == 2 else 's' }}</button>{% endif %}
+      <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="bought"><button class="linkish" data-act="bought">Bought it</button></form>
+    </div>
+    {% if others|length > 1 %}
+    <div class="dk-offers" id="dk-offers" hidden>
+      {% for o in others[:24] %}
+      <form method="post" action="{{ url }}/choose"><input type="hidden" name="product_id" value="{{ o.id }}">
+        <button class="dk-offer" data-act="choose" aria-pressed="{{ 'true' if o.id == p.id else 'false' }}" title="{{ o.title }}">{{ offer_image(o) }}<strong>{{ money(o.local_total, settings().currency) }}</strong><span>{{ o.shop }}</span></button></form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="dk-actions">
+    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="skip"><button class="secondary" data-act="skip" aria-keyshortcuts="S">Skip <kbd aria-hidden="true">S</kbd></button></form>
+    <button type="button" class="secondary" data-act="later" aria-keyshortcuts="L">Later <kbd aria-hidden="true">L</kbd></button>
+    <form method="post" action="{{ url }}/decision"><input type="hidden" name="to" value="want"><button data-act="want" aria-keyshortcuts="W">Want <kbd aria-hidden="true">W</kbd></button></form>
+  </div>
+</article>

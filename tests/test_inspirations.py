@@ -153,16 +153,15 @@ def test_upload_analyses_with_ai(client, session, fake_ai):
     assert "Navy New York Yankees baseball cap" in page
     assert "Re-analyse" in page and "Search shops again" in page
     title = page.split("<title>", 1)[1].split("</title>", 1)[0]
-    assert "<script" not in title and page.count('show-alternatives", toggle') == 1
+    assert "<script" not in title and page.count("/static/look.js") == 1
     # The original (1:1) comes first and is spotlit; alternatives follow, marked secondary.
     original_at = page.index("The original · 1:1 item")
     assert page.index("Cheapest original") > original_at
-    alternatives_at = page.index("Alternatives — not the original (2)")
+    alternatives_at = page.index("Alternatives, not the original (2)")
     assert alternatives_at > page.index("Cheapest original")
-    assert page.index("Cheapest alternative") > alternatives_at
-    assert 'class="alternatives">' in page  # collapsed: an original exists
-    assert "original from" in page and "139.00 PLN" in page  # header shows the original
-    assert "Pants" not in page and "Not identified" in page  # sweatpants: no original
+    assert page.index("Best buy</span>") > alternatives_at
+    assert "Original 139.00 PLN" in page  # named with the best buy
+    assert "Pants" not in page and "No offers found." in page  # sweatpants: no original
     assert "Plain, no logo" in page and "19.99 PLN" in page
 
 
@@ -180,7 +179,8 @@ def test_ai_error_is_shown(client, session, monkeypatch, ai_on):
     monkeypatch.setattr(ai, "get_ai", lambda: FakeAI(error=AIError("quota exceeded")))
     insp_id = inspiration_id(upload(client))
     assert session.get(Inspiration, insp_id).status == "failed"
-    assert "Finding offers failed: quota exceeded" in client.get(f"/inspirations/{insp_id}").text
+    page = client.get(f"/inspirations/{insp_id}").text
+    assert "The AI did not answer" in page and "quota exceeded" in page and "Try again" in page
 
 
 def test_product_search_errors_do_not_stop_the_look(client, session, monkeypatch, ai_on):
@@ -207,11 +207,12 @@ def test_shop_again_and_totals(client, session, fake_ai):
     client.post(f"/inspirations/{insp_id}/shop")
     assert len(fake_ai.searches) == 1 + 4 * search_parts()  # analysis, 2 pieces twice
     page = client.get(f"/inspirations/{insp_id}").text
-    assert "The original look" in page and "139.00 PLN" in page  # only the cap has one
-    assert "originals found for 1 of 2 pieces" in page
-    assert "With alternatives, cheapest" in page and "118.99 PLN" in page  # 19.99 + 99
+    assert (
+        "for the originals (1 of 2 found)" in page and "139.00 PLN" in page
+    )  # only the cap has one
+    assert "for all 2 pieces" in page and "118.99 PLN" in page  # 19.99 + 99
     assert "originals <span" in client.get("/inspirations").text
-    assert '<details class="alternatives" open>' in page  # sweatpants: no original
+    assert '<div class="alternatives">' in page  # sweatpants: no original
 
 
 def test_carousel_import_lists_the_post(client, session, monkeypatch):
@@ -233,7 +234,7 @@ def test_carousel_import_lists_the_post(client, session, monkeypatch):
     )
     assert "2 looks from" in client.get(response.headers["location"]).text
     page = client.get(f"/inspirations/{ids[1]}").text
-    assert 'class="active" aria-current="page">2</a>' in page
+    assert 'class="active" aria-current="page"><img' in page and "All 2</a>" in page
 
 
 def test_similar_owned_items_are_suggested(client, session, fake_ai):
@@ -306,11 +307,11 @@ def test_shop_all_pending_looks(client, session, monkeypatch):
     from wardrobe.inspirations import add_inspiration
 
     ids = [add_inspiration(session, "inspirations/x.jpg", "post").id for _ in range(2)]
-    assert "Find offers for all" not in client.get("/inspirations").text  # AI off
+    assert "shop-all" not in client.get("/inspirations").text  # AI off
     monkeypatch.setattr(ai, "get_ai", lambda: FakeAI(error=AIError("boom")))
     monkeypatch.setenv("WARDROBE_AI_PROVIDER", "anthropic")
     config.get_settings.cache_clear()
-    assert "2 looks not searched yet" in client.get("/inspirations").text
+    assert "2 looks with pieces not searched yet" in client.get("/inspirations").text
     client.post("/inspirations/shop-all", data={"source": "post"})
     session.expire_all()
     assert [session.get(Inspiration, i).status for i in ids] == ["failed", "failed"]
@@ -391,7 +392,7 @@ def test_known_delivery_is_added_and_unknown_is_flagged(client, session, ai_on):
     total = look_total(session.get(Inspiration, insp.id))
     assert (total.originals, total.approximate, total.plus_shipping) == (80.0, True, True)
     page = client.get(f"/inspirations/{insp.id}").text
-    assert "≈ 80 PLN" in page and "+ shipment" in page and "free delivery" in page
+    assert "≈ 80.00 PLN" in page and "+ delivery?" in page and "free delivery" in page
     assert "+ 21.99 PLN delivery" in page
 
 
@@ -451,10 +452,10 @@ def test_unsearched_pieces_are_flagged(client, session):
     insp = add_inspiration(session, "inspirations/x.jpg")
     client.post(f"/inspirations/{insp.id}/pieces", data={"name": "Green knit", "category": "top"})
     page = client.get(f"/inspirations/{insp.id}").text
-    assert "not searched yet" in page and "Not searched yet — no shop has been checked" in page
+    assert "not searched yet" in page and "No shop has been checked for this piece yet" in page
     assert "1 not searched" in client.get("/inspirations").text
     piece = session.exec(select(InspirationPiece)).one()
     piece.sources_checked = "Zara"  # searched, nothing found
     session.commit()
     page = client.get(f"/inspirations/{insp.id}").text
-    assert "not searched yet" not in page and "original not found" in page
+    assert "not searched yet" not in page and "No offers found" in page

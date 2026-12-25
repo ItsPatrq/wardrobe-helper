@@ -1,30 +1,28 @@
 {% extends "base.html" %}
-{% from "_macros.html" import photo, verdict_notes, item_query %}
-{% block title %}{{ outfit.name or 'Outfit' }}{% endblock %}
+{% from "_macros.html" import fit, verdict_notes, item_query, item_photo, worn_button %}
+{% block title %}{{ outfit.title }}{% endblock %}
 {% block content %}
+{% set name = outfit.title %}
+<p class="back"><a href="/outfits">← Outfits</a></p>
 <div class="detail">
-  <div><img class="thumb" src="/outfits/{{ outfit.id }}/preview.png" alt="Outfit preview"></div>
+  <div>{{ fit(outfit.items) }}</div>
   <div>
-    <h1>{{ outfit.name or 'Outfit #%d' % outfit.id }}</h1>
-    <p class="muted">{{ outfit.source.value }}{% if outfit.occasion %} · {{ outfit.occasion }}{% endif %} · worn {{ outfit.times_worn }}×
-      {% if outfit.inspiration_id %} · <a href="/inspirations/{{ outfit.inspiration_id }}">inspiration</a>{% endif %}</p>
-    {% if outfit.notes %}<p>{{ outfit.notes }}</p>{% endif %}
-    <h3>Style check</h3>
-    {{ verdict_notes(verdict) }}
-    <form class="row" method="post" action="/outfits/{{ outfit.id }}/rate">
-      {% for n in range(1, 6) %}<button name="rating" value="{{ n }}" class="{{ '' if outfit.rating and n <= outfit.rating else 'secondary' }}">★</button>{% endfor %}
+    <h1>{{ name }}</h1>
+    <p class="muted">Worn {{ outfit.times_worn }}×{% if outfit.last_worn %}, last on {{ outfit.last_worn|long_date }}{% endif %}{% if outfit.occasion %} · {{ outfit.occasion }}{% endif %}{% if outfit.inspiration_id %} · <a href="/inspirations/{{ outfit.inspiration_id }}">the look it follows</a>{% endif %}</p>
+    <div class="row item-actions">
+      {{ worn_button('/outfits/%d/worn' % outfit.id, outfit, 'Wear this today') }}
+      <a class="button secondary" href="/outfits/new?{{ item_query(outfit.items) }}">Copy and change</a>
+      <form method="post" action="/outfits/{{ outfit.id }}/delete" onsubmit="return confirm({{ ('Delete the outfit “%s”? The clothes stay in your wardrobe.' % name)|tojson|forceescape }})"><button class="ghost danger">Delete</button></form>
+    </div>
+    <form class="stars" method="post" action="/outfits/{{ outfit.id }}/rate" aria-label="Your rating">
+      {% for n in range(1, 6) %}<button name="rating" value="{{ n }}" class="ghost{{ ' on' if outfit.rating and n <= outfit.rating }}" aria-label="{{ n }} of 5">{{ '★' if outfit.rating and n <= outfit.rating else '☆' }}</button>{% endfor %}
     </form>
-    <div class="row" style="margin-top: .5rem">
-      <form method="post" action="/outfits/{{ outfit.id }}/worn"><button>Wearing it today</button></form>
-      <a class="button secondary" href="/outfits/new?{{ item_query(outfit.items) }}">Copy &amp; edit</a>
-      <form method="post" action="/outfits/{{ outfit.id }}/delete"><button class="secondary">Delete</button></form>
-    </div>
-    <h3>Items</h3>
-    <div class="grid">
-      {% for item in outfit.items %}
-      <a class="card" href="/wardrobe/{{ item.id }}">{{ photo(item.photo, item.name, small=true) }}<span>{{ item.name }}</span></a>
-      {% endfor %}
-    </div>
+    {{ verdict_notes(verdict) }}
+    {% if outfit.notes and outfit.notes != verdict.notes|join(' ') %}<p>{{ outfit.notes }}</p>{% endif %}
+    <h2>Items</h2>
+    <ul class="item-rows">
+      {% for item in outfit.items %}<li><a href="/wardrobe/{{ item.id }}">{{ item_photo(item) }}<span><strong>{{ item.name }}</strong><span class="muted small">{{ item.category.value }} · worn {{ item.times_worn }}×</span></span></a></li>{% endfor %}
+    </ul>
   </div>
 </div>
 {% endblock %}

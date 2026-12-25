@@ -1,29 +1,38 @@
 {% extends "base.html" %}
-{% from "_macros.html" import select %}
+{% from "_macros.html" import select, flash, photo_tile %}
 {% set is_new = item.id is none %}
 {% set back = '/wardrobe' if is_new else '/wardrobe/%d' % item.id %}
 {% block title %}{{ 'Add item' if is_new else 'Edit ' ~ item.name }}{% endblock %}
 {% block content %}
+{% if added %}{{ flash('Added ' ~ added.name, link={'label': 'See it', 'href': '/wardrobe/%d' % added.id}) }}{% endif %}
 <h1>{{ 'Add item' if is_new else 'Edit ' ~ item.name }}</h1>
+{% if is_new and not piece and not product %}<p class="muted small">Several at once? <a href="/wardrobe/import">Add many photos</a></p>{% endif %}
 {% if is_new and (piece or product) %}
 <div class="card row" style="margin-bottom: 1rem">
-  {% if product and product.image_url %}<img class="crop" src="{{ product.image_url }}" alt="" referrerpolicy="no-referrer">{% elif piece and piece.crop %}<img class="crop" src="/media/{{ piece.crop }}" alt="">{% endif %}
   <div class="stack-sm">
     <strong>Adding from {% if product %}{{ product.shop }}{% else %}your look{% endif %}</strong>
-    {% set has_picture = (product and product.image_url) or (piece and piece.crop) %}
-    <span class="muted small">Details are filled in from {{ 'the product and ' if product }}the look{% if has_picture %}; that picture is used unless you upload your own{% endif %}.{% if product %} Price tracking stops.{% endif %}</span>
+    <span class="muted small">Filled in from {{ product.shop ~ ' and your look' if product and piece else product.shop if product else 'your look' }}. Change anything that is wrong.{% if product %} Price tracking stops.{% endif %}</span>
   </div>
 </div>
 {% endif %}
 <form class="stack" method="post" enctype="multipart/form-data" action="{{ '/wardrobe' if is_new else back }}">
   {% if is_new %}{% if piece %}<input type="hidden" name="piece_id" value="{{ piece.id }}">{% endif %}{% if product %}<input type="hidden" name="product_id" value="{{ product.id }}">{% endif %}{% endif %}
+  {% set source_photo = '/media/' ~ item.photo if item.photo else '/media/' ~ product.photo if product and product.photo else product.image_url if product and product.image_url else '/media/' ~ piece.crop if piece and piece.crop else '' %}
+  <div>{{ photo_tile(source_photo, wrong=photo_error) }}{% if photo_error %}<span class="field-error" role="alert">{{ photo_error }}</span>{% endif %}</div>
+  {% set chosen = item.category if not is_new or piece or photo_error else none %}
+  <fieldset class="kinds"{% if is_new %} data-sizes="{{ usual_sizes|tojson|forceescape }}"{% endif %}>
+    <legend>What is it?</legend>
+    <div class="chips wrap">{% for c in kinds %}<label class="chip"><input type="radio" name="category" value="{{ c.value }}" required data-invalid="Choose what it is, so it can go into outfits."{{ ' checked' if c == chosen }}>{{ c.value|capitalize }}</label>{% endfor %}</div>
+  </fieldset>
   <label>Name <input name="name" required value="{{ item.name }}" placeholder="White oversized tee"></label>
-  <label>Photo <input type="file" name="photo" accept="image/*"></label>
-  <label>Category {{ select('category', categories, item.category) }}</label>
+  <label>Size <input name="size" value="{{ item.size }}"></label>
+  <label>Purchase price ({{ settings().currency }}) <input name="purchase_price" type="number" step="0.01" min="0" inputmode="decimal" value="{{ '%.2f'|format(item.purchase_price) if item.purchase_price is not none else '' }}"></label>
+  <details class="more-fields">
+  <summary>More details <span class="muted">(colour, brand, season, condition…)</span></summary>
+  <div class="stack">
   <label>Type <input name="subcategory" value="{{ item.subcategory }}" placeholder="t-shirt, sneakers, cap…"></label>
   <label>Colour <input name="color" value="{{ item.color }}"></label>
   <label>Brand <input name="brand" value="{{ item.brand }}"></label>
-  <label>Size <input name="size" value="{{ item.size }}"></label>
   <label>Material <input name="material" value="{{ item.material }}"></label>
   <label>Pattern <input name="pattern" value="{{ item.pattern }}" placeholder="plain, striped, check…"></label>
   <label>Formality {{ select('formality', formalities, item.formality) }}</label>
@@ -31,9 +40,11 @@
   <label>Condition {{ select('condition', conditions, item.condition) }}</label>
   <label>Status {{ select('status', statuses, item.status) }}</label>
   <label>Tags <input name="tags" value="{{ item.tags }}" placeholder="basic, summer, favourite"></label>
-  <label>Purchase price ({{ settings().currency }}) <input name="purchase_price" type="number" step="0.01" min="0" value="{{ item.purchase_price if item.purchase_price is not none else '' }}"></label>
   <label>Purchase date <input name="purchase_date" type="date" value="{{ item.purchase_date or '' }}"></label>
   <label>Notes <textarea name="notes" rows="3">{{ item.notes }}</textarea></label>
-  <div class="row"><button type="submit">Save</button><a class="button secondary" href="{{ back }}">Cancel</a></div>
+  </div>
+  </details>
+  {% if not is_new %}<div class="save-bar"><button type="submit">Save</button><a class="button ghost" href="{{ back }}">Cancel</a><span class="muted small" data-unsaved hidden>Not saved yet</span></div>
+  {% else %}<div class="row"><button type="submit">Save</button>{% if not piece and not product %}<button class="secondary" name="another" value="1">Save and add another</button>{% endif %}<a class="button ghost" href="{{ back }}">Cancel</a></div>{% endif %}
 </form>
 {% endblock %}

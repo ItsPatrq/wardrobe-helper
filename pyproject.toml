@@ -1,6 +1,6 @@
 [project]
 name = "wardrobe-helper"
-version = "0.1.0"
+version = "0.2.0"
 description = "Personal wardrobe assistant: catalogue clothes, decode inspirations, find shops, track prices, build outfits."
 readme = "README.md"
 requires-python = ">=3.12"

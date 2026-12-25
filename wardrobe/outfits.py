@@ -1,18 +1,13 @@
-"""Outfit logic: style rules, suggestions and visual previews."""
+"""Outfit logic: style rules and suggestions."""
 
-import heapq
-import io
 import itertools
-import textwrap
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from functools import cache, lru_cache
-from typing import NamedTuple
+from datetime import date, timedelta
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pydantic import BaseModel, Field
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 
 from wardrobe.ai import AI
 from wardrobe.catalogue import inspirations_block, owned_items, owner_block, wardrobe_block
@@ -26,7 +21,6 @@ from wardrobe.models import (
     OutfitSource,
     Season,
 )
-from wardrobe.storage import media_file, thumb_of
 
 NEUTRALS = {
     "black", "white", "grey", "gray", "charcoal", "navy", "beige", "cream", "ecru",
@@ -99,37 +93,81 @@ class Suggestion:
     why: str = ""
 
 
+MAX_PER_SLOT = 10  # keeps the number of combinations in the thousands
+WORN_LATELY = timedelta(days=3)
+
+
+def current_season(today: date | None = None) -> Season:
+    month = (today or date.today()).month
+    return Season.SPRING_SUMMER if 4 <= month <= 9 else Season.AUTUMN_WINTER
+
+
+OUTFIT_SLOTS = (Category.TOP, Category.BOTTOM, Category.SHOES)
+
+
+def fits(item: Item, formality: Formality | None, season: Season | None) -> bool:
+    return (season is None or item.season in (Season.ALL, season)) and (
+        formality is None
+        or abs(FORMALITY_ORDER.index(item.formality) - FORMALITY_ORDER.index(formality)) <= 1
+    )
+
+
+def styles(items: Sequence[Item], season: Season | None) -> list[Formality]:
+    """How dressy one can ask for: the levels one owns that make a whole outfit. Empty
+    when all clothes are alike, because then there is nothing to choose."""
+    owned = {item.formality for item in items}
+    found = [
+        level
+        for level in Formality
+        if level in owned
+        and {i.category for i in items if fits(i, level, season)} >= set(OUTFIT_SLOTS)
+    ]
+    return found if len(owned) > 1 else []
+
+
 def suggest(
     items: Sequence[Item],
     formality: Formality | None = None,
     season: Season | None = None,
     limit: int = 6,
+    skip: int = 0,
+    worn: Sequence[Item] = (),
 ) -> list[Suggestion]:
-    """Best-scoring top + bottom + shoes (+ outerwear in cold weather) combinations,
-    at most one per top so the suggestions vary."""
+    """Top + bottom + shoes (+ outerwear in cold weather) combinations, best first.
 
-    def fits(item: Item) -> bool:
-        return (season is None or item.season in (Season.ALL, season)) and (
-            formality is None
-            or abs(FORMALITY_ORDER.index(item.formality) - FORMALITY_ORDER.index(formality)) <= 1
-        )
+    Chosen one by one: an item already in an earlier idea, or worn in the last days,
+    counts against a combination, so the ideas use the whole wardrobe. ``skip`` leaves
+    out that many of them, to show others; ``worn`` is the outfit worn today, no idea any more.
+    """
 
     by_category: dict[Category, list[Item]] = {}
-    for item in filter(fits, items):
+    fitting = [item for item in items if fits(item, formality, season)]
+    for item in sorted(fitting, key=lambda i: i.last_worn or date.min):
         by_category.setdefault(item.category, []).append(item)
-    wanted = [Category.TOP, Category.BOTTOM, Category.SHOES]
+    wanted = list(OUTFIT_SLOTS)
     if season == Season.AUTUMN_WINTER and Category.OUTERWEAR in by_category:
         wanted.append(Category.OUTERWEAR)
-    slots = [by_category.get(c, []) for c in wanted]
-    if not all(slots):
-        return []
-    best_per_top: dict[int, Suggestion] = {}
-    for combo in itertools.product(*slots):
-        verdict = assess(combo)
-        current = best_per_top.get(combo[0].id)
-        if current is None or verdict.score > current.verdict.score:
-            best_per_top[combo[0].id] = Suggestion(list(combo), verdict)
-    return heapq.nlargest(limit, best_per_top.values(), key=lambda s: s.verdict.score)
+    slots = [by_category.get(c, [])[:MAX_PER_SLOT] for c in wanted]
+    since = date.today() - WORN_LATELY
+    on = {item.id for item in worn}
+    combos = (c for c in itertools.product(*slots) if {item.id for item in c} != on)
+    left = [(combo, assess(combo)) for combo in combos]
+    used: Counter[int] = Counter()
+    ideas: list[Suggestion] = []
+
+    def appeal(option: tuple[tuple[Item, ...], Verdict]) -> int:
+        combo, verdict = option
+        lately = sum(bool(i.last_worn and i.last_worn >= since) for i in combo)
+        repeated = sum(used[i.id] * (4 if i.category == Category.TOP else 2) for i in combo)
+        return verdict.score - 2 * lately - repeated
+
+    while left and len(ideas) < skip + limit:
+        best = max(left, key=appeal)
+        left.remove(best)
+        combo, verdict = best
+        used.update(i.id for i in combo)
+        ideas.append(Suggestion(list(combo), verdict))
+    return ideas[skip:]
 
 
 class OutfitIdea(BaseModel):
@@ -160,9 +198,19 @@ def ai_suggest(session: Session, ai: AI, request: str) -> list[Suggestion]:
     return suggestions
 
 
+def worn_today(session: Session) -> Outfit | None:
+    query = select(Outfit).where(Outfit.last_worn == date.today())
+    return session.exec(query.order_by(col(Outfit.id).desc())).first()
+
+
 def from_inspiration(session: Session, inspiration: Inspiration) -> Outfit:
     """Recreate an inspiration look with the closest owned item for each piece."""
-    matches = similar_items(session, inspiration.pieces, limit=1)
+    matches = [
+        [piece.yours] if piece.yours else similar
+        for piece, similar in zip(
+            inspiration.pieces, similar_items(session, inspiration.pieces, limit=1), strict=True
+        )
+    ]
     chosen = list({best[0].id: best[0] for best in matches if best}.values())
     missing = sum(1 for best in matches if not best)
     outfit = Outfit(
@@ -175,73 +223,3 @@ def from_inspiration(session: Session, inspiration: Inspiration) -> Outfit:
     session.add(outfit)
     session.commit()
     return outfit
-
-
-# --- Visual preview -------------------------------------------------------------
-
-CANVAS = (600, 900)
-# (left, top, width, height) boxes on a flat-lay canvas, arranged like a body.
-LAYOUT = {
-    Category.HEADWEAR: (225, 20, 150, 110),
-    Category.OUTERWEAR: (40, 150, 250, 300),
-    Category.TOP: (310, 150, 250, 300),
-    Category.BOTTOM: (175, 470, 250, 280),
-    Category.SHOES: (200, 770, 200, 110),
-    Category.ACCESSORY: (450, 20, 130, 110),
-    Category.BAG: (440, 500, 150, 150),
-    Category.OTHER: (20, 500, 140, 140),
-}
-
-
-@cache
-def label_font() -> ImageFont.FreeTypeFont:
-    return ImageFont.load_default(size=16)
-
-
-class Tile(NamedTuple):
-    """What the preview needs from an item (hashable, so renders can be cached)."""
-
-    category: Category
-    photo: str | None
-    name: str
-
-
-def preview_png(items: Sequence[Item]) -> bytes:
-    """Flat-lay collage of the outfit's item photos, arranged head to toe."""
-    return render_preview(tuple(Tile(i.category, i.photo, i.name) for i in items))
-
-
-@lru_cache(maxsize=128)
-def render_preview(tiles: tuple[Tile, ...]) -> bytes:
-    # A replaced photo gets a new path, so edits produce a new cache key.
-    canvas = Image.new("RGB", CANVAS, (245, 244, 242))
-    draw = ImageDraw.Draw(canvas)
-    categories = {t.category for t in tiles}
-    taken: Counter[Category] = Counter()
-    for tile in tiles:
-        left, top, width, height = LAYOUT[tile.category]
-        if tile.category == Category.TOP and Category.OUTERWEAR not in categories:
-            left = (CANVAS[0] - width) // 2  # centre the top when there's no jacket
-        offset = taken[tile.category]
-        taken[tile.category] += 1
-        paste_tile(canvas, draw, tile, (left + offset * 20, top + offset * 20, width, height))
-    buffer = io.BytesIO()
-    canvas.save(buffer, "PNG")
-    return buffer.getvalue()
-
-
-def paste_tile(canvas, draw, tile: Tile, box) -> None:
-    left, top, width, height = box
-    path = media_file(thumb_of(tile.photo)) if tile.photo else None
-    if path and path.exists():
-        with Image.open(path) as photo:
-            fitted = ImageOps.contain(photo.convert("RGB"), (width, height))
-        canvas.paste(
-            fitted, (left + (width - fitted.width) // 2, top + (height - fitted.height) // 2)
-        )
-    else:
-        draw.rounded_rectangle((left, top, left + width, top + height), 12, outline=(180, 175, 170))
-        draw.multiline_text(
-            (left + width / 2, top + height / 2), textwrap.fill(tile.name, 18), fill=(80, 75, 70),
-            font=label_font(), anchor="mm", align="center",
-        )  # fmt: skip

@@ -9,13 +9,27 @@ from sqlmodel import col, select
 
 from wardrobe import ai as ai_module
 from wardrobe import look
-from wardrobe.buying import blocked_shops
-from wardrobe.catalogue import current_deals
+from wardrobe.buying import best_offer, blocked_shops, shop_label
 from wardrobe.config import get_settings
-from wardrobe.models import Inspiration, InspirationPiece, Match, Product
+from wardrobe.models import (
+    OWNER_GONE,
+    OWNER_REJECTED,
+    Inspiration,
+    InspirationPiece,
+    Match,
+    Product,
+)
 from wardrobe.pricing import PriceInfo, record_price, refresh, refresh_all, shop_name
-from wardrobe.shops import shop_links
-from wardrobe.web import SessionDep, back_to, get_or_404, redirect, templates
+from wardrobe.web import (
+    SessionDep,
+    back_to,
+    event,
+    format_money,
+    from_htmx,
+    get_or_404,
+    redirect,
+    templates,
+)
 
 router = APIRouter(prefix="/shopping", tags=["shopping"])
 
@@ -63,7 +77,7 @@ def overview(
     size: bool = False,
     checked: bool = False,
     category: str = "",
-    look_id: Annotated[int | None, Query(alias="look")] = None,
+    look: str = "",
     shop: str = "",
     domain_name: Annotated[str, Query(alias="domain")] = "",
     q: str = "",
@@ -76,6 +90,7 @@ def overview(
             select(Product).options(selectinload(Product.piece), selectinload(Product.history))
         )
     )
+    look_id = int(look) if look.isdigit() else None  # "" is "All looks"
     filters = {
         "promo": promo, "size": size, "checked": checked, "category": category, "look": look_id,
         "shop": shop, "domain": domain_name, "q": q.strip(), "rejected": rejected,
@@ -86,7 +101,6 @@ def overview(
     pages = max(1, -(-len(chosen) // PAGE_SIZE))
     page = min(page, pages)
     filtered = any(v for k, v in filters.items()) or sort != "newest"
-    deals = [] if filtered or page > 1 else current_deals(session)
     looks = {p.piece.inspiration_id for p in products if p.piece}
     params = {k: v for k, v in request.query_params.items() if k != "page"}
     return templates.TemplateResponse(
@@ -101,7 +115,6 @@ def overview(
             "filters": filters,
             "sort": sort,
             "filtered": filtered,
-            "deals": deals,
             "shops": sorted({p.shop for p in products if p.shop}),
             "looks": sorted(
                 session.exec(select(Inspiration).where(col(Inspiration.id).in_(looks))),
@@ -120,20 +133,14 @@ def refresh_everything(session: SessionDep):
     return redirect("/shopping")
 
 
+def piece_url(piece: InspirationPiece) -> str:
+    return f"/inspirations/{piece.inspiration_id}#piece-{piece.id}"
+
+
 @router.get("/pieces/{piece_id}")
-def piece_shopping(request: Request, session: SessionDep, piece_id: int, error: str = ""):
-    piece = get_or_404(session, InspirationPiece, piece_id)
-    products = piece.offers()  # cheapest first
-    return templates.TemplateResponse(
-        request,
-        "shopping/piece.html",
-        {
-            "piece": piece,
-            "links": shop_links(piece.search_query or piece.name, piece.search_query_local),
-            "products": products,
-            "error": error,
-        },
-    )
+def piece_shopping(session: SessionDep, piece_id: int):
+    """Older links: a piece's offers are on the page of its look."""
+    return redirect(piece_url(get_or_404(session, InspirationPiece, piece_id)))
 
 
 def start_search(
@@ -141,10 +148,10 @@ def start_search(
 ):
     """Run a piece's search in the background and go back to where the button was."""
     if not ai_module.ai_enabled():
-        return redirect(back_to(request, f"/shopping/pieces/{piece.id}"), ai_module.NOT_CONFIGURED)
+        return redirect(piece_url(piece), ai_module.NOT_CONFIGURED)
     if job := look.start_piece_search(piece, kind, mode):
         background.add_task(look.search_piece, job.id, piece.id, kind, mode)
-    return redirect(back_to(request, f"/inspirations/{piece.inspiration_id}"))
+    return redirect(piece_url(piece))
 
 
 @router.post("/pieces/{piece_id}/lookalikes")
@@ -186,12 +193,12 @@ def add_product(
     in_my_size: Annotated[str, Form()] = "",
     shipping: Annotated[float | None, Form(ge=0)] = None,
 ):
-    """Track a product page. ``title``/``price`` are used when the shop blocks reading it
+    """Follow an offer found by hand. ``title``/``price`` are used when the shop blocks reading it
     (Allegro, Amazon and others): the price is recorded as entered by hand."""
     url = url.strip()
     duplicate = select(Product.id).where(Product.url == url, Product.piece_id == piece_id)
     if session.exec(duplicate).first():
-        return redirect(back, "That product is already tracked here")
+        return redirect(back, "You already follow that offer")
     product = Product(
         url=url,
         shop=shop_name(url),
@@ -238,31 +245,63 @@ def toggle_tracking(session: SessionDep, product_id: int):
 
 @router.post("/products/{product_id}/delete")
 def delete_product(session: SessionDep, product_id: int):
-    session.delete(get_or_404(session, Product, product_id))
+    product = get_or_404(session, Product, product_id)
+    piece = product.piece
+    session.delete(product)
     session.commit()
-    return redirect("/shopping")
+    return redirect(piece_url(piece) if piece else "/shopping")
+
+
+def gone_text(product: Product) -> str:
+    best = best_offer(product.piece.base) if product.piece else None
+    if best is None:
+        return "Offer gone. There is no other one to buy"
+    price = format_money(best.local_total, get_settings().currency)
+    return f"Offer gone. Next best: {price} at {shop_label(best)}"
+
+
+def offer_event(name: str, product: Product, text: str, undo: str = ""):
+    """Tell the page an offer was turned down or restored."""
+    detail = {"product": product.id, "piece": product.piece and product.piece.base.id, "text": text}
+    if undo:
+        detail["undo"] = {"url": f"/shopping/products/{product.id}/{undo}", "values": {}}
+    return event(name, **detail)
 
 
 @router.post("/products/{product_id}/reject")
-def reject_product(request: Request, session: SessionDep, product_id: int):
-    """Not like the photo: remove the offer and never offer that page for the piece again."""
+def reject_product(
+    request: Request, session: SessionDep, product_id: int, gone: Annotated[bool, Form()] = False
+):
+    """Not like the photo, or gone from the shop: hide the offer (it can be restored) and
+    never offer that page for the piece again."""
     product = get_or_404(session, Product, product_id)
     if product.piece is not None:
         piece = product.piece.base
         if product.url not in piece.rejected:
             piece.rejected_urls = "\n".join([*piece.rejected, product.url])
             session.add(piece)
-    back = f"/inspirations/{product.piece.inspiration_id}" if product.piece else "/shopping"
-    session.delete(product)
+    product.photo_rejection = OWNER_GONE if gone else OWNER_REJECTED
+    product.tracked = False
+    session.add(product)
     session.commit()
+    if from_htmx(request):
+        text = gone_text(product) if gone else "Offer removed: not like the photo"
+        return offer_event("rejected", product, text, "restore")
+    back = f"/inspirations/{product.piece.inspiration_id}" if product.piece else "/shopping"
     return redirect(back_to(request, back))
 
 
 @router.post("/products/{product_id}/restore")
 def restore_product(request: Request, session: SessionDep, product_id: int):
-    """Show an offer the photo check turned down after all (and track its price again)."""
+    """Show an offer the photo check or the owner turned down (and track its price again)."""
     product = get_or_404(session, Product, product_id)
     product.photo_rejection, product.tracked = "", True
+    if product.piece is not None:
+        piece = product.piece.base
+        piece.rejected_urls = "\n".join(url for url in piece.rejected if url != product.url)
+        session.add(piece)
     session.add(product)
     session.commit()
+    if from_htmx(request):
+        return offer_event("restored", product, "Offer restored")
     return redirect(back_to(request, "/shopping"))

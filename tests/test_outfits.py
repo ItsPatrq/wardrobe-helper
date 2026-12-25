@@ -1,10 +1,7 @@
-import io
-
 import pytest
-from PIL import Image
 from sqlmodel import select
 
-from tests.helpers import FakeAI, png_bytes
+from tests.helpers import FakeAI
 from wardrobe import ai, config
 from wardrobe.models import (
     Category,
@@ -64,7 +61,9 @@ def test_assess_explains_colour_and_completeness(wardrobe_items):
 def test_suggest_combines_slots_and_adds_coat_in_winter(wardrobe_items):
     combos = suggest(list(wardrobe_items.values()))
     assert combos and all(len(s.items) == 3 for s in combos)
-    assert len({s.items[0].id for s in combos}) == len(combos)  # one per top
+    tops = {i.id for i in wardrobe_items.values() if i.category == "top"}
+    assert {s.items[0].id for s in combos[: len(tops)]} == tops  # each top before any repeat
+    assert len({tuple(i.id for i in s.items) for s in combos}) == len(combos)
 
     winter = suggest(list(wardrobe_items.values()), season=Season.AUTUMN_WINTER)
     assert all(s.items[-1].name == "Wool coat" for s in winter)
@@ -83,10 +82,6 @@ def test_build_preview_rate_wear_delete(client, session, wardrobe_items):
     page = client.get(f"/outfits/{outfit_id}").text
     assert "Easy Sunday" in page and "All neutral colours" in page
 
-    image = Image.open(io.BytesIO(client.get(f"/outfits/{outfit_id}/preview.png").content))
-    assert image.size == (600, 900)
-    assert client.get("/outfits/preview.png", params={"item_id": ids}).status_code == 200
-
     client.post(f"/outfits/{outfit_id}/rate", data={"rating": 4})
     client.post(f"/outfits/{outfit_id}/worn")
     session.expire_all()
@@ -100,19 +95,6 @@ def test_build_preview_rate_wear_delete(client, session, wardrobe_items):
     assert session.get(Outfit, outfit_id) is None
 
 
-def test_preview_uses_item_photos(client, session):
-    location = client.post(
-        "/wardrobe",
-        data={"name": "Red tee", "category": "top"},
-        files={"photo": ("t.png", png_bytes((200, 200), (220, 0, 0)), "image/png")},
-        follow_redirects=False,
-    ).headers["location"]
-    item_id = int(location.rsplit("/", 1)[1])
-    data = client.get("/outfits/preview.png", params={"item_id": [item_id]}).content
-    image = Image.open(io.BytesIO(data)).convert("RGB")
-    assert image.getpixel((300, 300))[0] > 200 and image.getpixel((300, 300))[1] < 40
-
-
 def test_deleting_item_removes_it_from_outfits(client, session, wardrobe_items):
     tee = wardrobe_items["White tee"]
     session.add(Outfit(name="x", items=[tee, wardrobe_items["Grey sweatpants"]]))
@@ -123,7 +105,7 @@ def test_deleting_item_removes_it_from_outfits(client, session, wardrobe_items):
 
 def test_rule_suggestions_page(client, wardrobe_items):
     page = client.get("/outfits/suggest", params={"season": "spring-summer"}).text
-    assert "Rule-based combinations" in page and "Save outfit" in page
+    assert "What to wear" in page and "Wear this today" in page
 
 
 def test_ai_suggestions_only_use_owned_items(client, wardrobe_items, monkeypatch):

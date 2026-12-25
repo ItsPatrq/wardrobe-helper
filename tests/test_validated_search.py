@@ -138,7 +138,7 @@ def test_lookalikes_must_be_much_cheaper(client, session, piece, monkeypatch):
                                        checked_sources=["Allegro"]))  # fmt: skip
     monkeypatch.setattr(ai, "get_ai", lambda: fake)
     response = client.post(f"/shopping/pieces/{piece.id}/lookalikes", follow_redirects=False)
-    assert response.headers["location"] == f"/inspirations/{piece.inspiration_id}"
+    assert response.headers["location"] == f"/inspirations/{piece.inspiration_id}#piece-{piece.id}"
     assert "at most 64.50 PLN per item" in fake.calls[0]["instructions"]
     dupe = session.exec(select(Product).where(Product.url == "https://x.pl/dupe")).one()
     assert dupe.match == Match.BUDGET
@@ -182,7 +182,8 @@ def test_check_shops_command_reports_and_fails(monkeypatch, capsys, poland):
 
 def zara_client():
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.params["ajax"] == "true"
+        if "ajax" not in request.url.params:  # the offer's photo
+            return httpx.Response(404)
         if "p05536651" in request.url.path:  # discontinued: Zara would open its search
             return httpx.Response(410, json={"searchTerm": "sweter"})
         if "p03166306" in request.url.path:  # sometimes a 200 search page instead

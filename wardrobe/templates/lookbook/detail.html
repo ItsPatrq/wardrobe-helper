@@ -1,27 +1,25 @@
 {% extends "base.html" %}
 {% from "_macros.html" import photo, error_banner, item_picker %}
-{% block title %}Look {{ look.taken_on }}{% endblock %}
+{% block title %}{{ look.taken_on|long_date }}{% endblock %}
 {% block content %}
-{{ error_banner(error) }}
+{{ error_banner(error, 'Your notes are saved, but the stylist did not answer: ') }}
+{% if saved %}<p class="banner good" role="status">Saved.</p>{% endif %}
+<p class="back"><a href="/lookbook">← Lookbook</a></p>
 <div class="detail">
-  <div>{{ photo(look.photo, 'Look') }}</div>
+  <div class="look-hero">{{ photo(look.photo, 'You on ' ~ look.taken_on|long_date) }}</div>
   <div>
-    <h1>{{ look.taken_on }}</h1>
-    {% if look.outfit %}<p>Outfit: <a href="/outfits/{{ look.outfit.id }}">{{ look.outfit.name or 'Outfit #%d' % look.outfit.id }}</a></p>{% endif %}
-    {% if ai_enabled() %}
-    <form method="post" action="/lookbook/{{ look.id }}/feedback"><button>{{ 'Ask again' if look.ai_feedback else 'Get stylist feedback' }}</button></form>
-    {% endif %}
+    <h1>{{ look.taken_on|long_date }}</h1>
+    {% if look.outfit %}<p class="muted">Outfit: <a href="/outfits/{{ look.outfit.id }}">{{ look.outfit.title }}</a></p>{% endif %}
     {% if look.ai_feedback %}<div class="card feedback">{{ look.ai_feedback }}</div>{% endif %}
     <form class="stack" method="post" action="/lookbook/{{ look.id }}">
-      <label>Notes <textarea name="notes" rows="2">{{ look.notes }}</textarea></label>
+      <label>Notes <textarea name="notes" rows="2" placeholder="Where, how it felt…">{{ look.notes }}</textarea></label>
       <label>Rating
-        <select name="rating"><option value="">—</option>{% for n in range(1, 6) %}<option value="{{ n }}" {% if look.rating == n %}selected{% endif %}>{{ '★' * n }}</option>{% endfor %}</select>
+        <select name="rating"><option value="">Not rated</option>{% for n in range(1, 6) %}<option value="{{ n }}" {% if look.rating == n %}selected{% endif %}>{{ '★' * n }}</option>{% endfor %}</select>
       </label>
-      <strong>Items worn</strong>
-      {{ item_picker(items, worn) }}
-      <div class="row"><button>Save</button></div>
+      <details class="more-fields"{% if not worn %} open{% endif %}><summary>What you wore ({{ worn|length }} items)</summary>{{ item_picker(items, worn) }}</details>
+      <div class="row"><button>Save</button>{% if ai_enabled() %}<button class="secondary" formaction="/lookbook/{{ look.id }}/feedback" data-busy="Looking at your photo…">{{ 'Ask the stylist again' if look.ai_feedback else 'Get stylist feedback' }}</button>{% endif %}</div>
     </form>
-    <form method="post" action="/lookbook/{{ look.id }}/delete" style="margin-top: .5rem"><button class="secondary">Delete photo</button></form>
+    <form class="danger-zone" method="post" action="/lookbook/{{ look.id }}/delete" onsubmit="return confirm('Delete this photo from {{ look.taken_on|long_date }}? This cannot be undone.')"><button class="ghost danger small">Delete photo</button></form>
   </div>
 </div>
 {% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Decide{% endblock %}
+{% block body_attrs %} class="decide-page"{% endblock %}
+{% block topbar %}{% endblock %}
+{% block content %}
+{% set filtered = category or size or max_price or deal or found or others %}
+{% set back = '/inspirations/%d'|format(look.id) if look else '/buy' %}
+<div class="dk" id="decide" data-queue="{{ queue|map(attribute='piece.id')|list|tojson|forceescape }}" data-currency="{{ settings().currency }}">
+  <div class="dk-top">
+    <a class="dk-icon" href="{{ back }}" aria-label="Close and go back to {{ 'the look' if look else 'the buy list' }}">✕</a>
+    <button type="button" class="ghost dk-undo" data-act="undo" hidden>← Undo</button>
+    <strong class="dk-count" aria-live="polite">{% if queue %}1 of {{ queue|length }}{% endif %}</strong>
+    <span class="dk-bar" aria-hidden="true"><i></i></span>
+    <button type="button" class="ghost" id="dk-filter">Filter{% if filtered %} · on{% endif %}</button>
+  </div>
+  <div class="dk-stage" id="dk-stage">
+    {% if row %}{% include "buy/_card.html" %}
+    {% elif nothing %}<h1 class="visually-hidden">Decide</h1>{% include "buy/_nothing.html" %}
+    {% else %}
+    <div class="dk-end">
+      {% if filtered %}<h1>Nothing left with this filter</h1><p class="muted">{{ every }} pieces are still undecided.</p><a class="button" href="/buy/decide{{ '?look=%d'|format(look.id) if look }}">Show all of them</a>
+      {% else %}<h1>Everything is decided</h1><div class="row"><a class="button" href="/buy?show=want">See what to buy</a><a class="button secondary" href="/inspirations">Add a look</a></div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<template id="dk-failed">
+  <div class="dk-end">
+    <h1>This piece did not load</h1>
+    <p class="muted">Your decisions so far are safe. Check that the app is running.</p>
+    <button type="button" data-act="retry">Try again</button>
+  </div>
+</template>
+<template id="dk-done">
+  <div class="dk-end">
+    <h1 tabindex="-1">Done</h1>
+    <p data-tally></p>
+    <div class="row"><a class="button" href="/buy?show=want">See what to buy</a><button type="button" class="secondary" data-act="again" hidden></button><a class="button ghost" href="{{ back }}">{{ 'Back to the look' if look else 'Back to the buy list' }}</a></div>
+  </div>
+</template>
+
+<dialog id="dk-sheet" class="sheet" aria-label="Filter">
+  <form method="get" action="/buy/decide" class="stack-sm">
+    {% if look %}<input type="hidden" name="look" value="{{ look.id }}">{% endif %}
+    <h2>Which pieces?</h2>
+    <div class="chips wrap" role="radiogroup" aria-label="Category">
+      <label class="chip pickable"><input type="radio" name="category" value="" {{ 'checked' if not category }}> All</label>
+      {% for c, n in category_counts %}<label class="chip pickable"><input type="radio" name="category" value="{{ c.value }}" {{ 'checked' if category == c.value }}> {{ c.value }} <span class="count">{{ n }}</span></label>{% endfor %}
+    </div>
+    <label class="check"><input type="checkbox" name="size" value="1" {{ 'checked' if size }}> My size confirmed</label>
+    <label class="check"><input type="checkbox" name="deal" value="1" {{ 'checked' if deal }}> Real deals only</label>
+    {% if others %}<label class="check"><input type="checkbox" name="others" value="1" checked> Only pieces without others of their kind</label>{% endif %}
+    {% if found_count or found %}<label class="check"><input type="checkbox" name="found" value="1" {{ 'checked' if found }}> With news from the last searches ({{ found_count }})</label>{% endif %}
+    <label class="inline">Up to <input name="max" inputmode="numeric" pattern="[0-9]*" value="{{ max_price }}" placeholder="any price" size="8"> {{ settings().currency }}</label>
+    <div class="row"><button>Show these</button>{% if filtered %}<a class="button secondary" href="/buy/decide{{ '?look=%d'|format(look.id) if look }}">Clear</a>{% endif %}<button type="button" class="ghost" data-close>Cancel</button></div>
+  </form>
+  {% if category and queue %}
+  <form method="post" action="/buy/decisions" id="dk-bulk" class="dk-bulk">
+    {% for r in queue %}<input type="hidden" name="piece_id" value="{{ r.piece.id }}">{% endfor %}
+    <input type="hidden" name="to" value="skip">
+    <button class="secondary danger">Skip all <span data-n>{{ queue|length }}</span>: {{ category }}{{ ' with this filter' if size or max_price or deal or found or others }}</button>
+  </form>
+  {% endif %}
+</dialog>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='decide.js') }}?v={{ asset_version() }}" defer></script>{% endblock %}

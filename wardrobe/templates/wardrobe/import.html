@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import error_banner %}
+{% block title %}Add your clothes{% endblock %}
+{% block content %}
+<p class="back"><a href="/wardrobe">← Wardrobe</a></p>
+<h1>Add your clothes</h1>
+{{ error_banner(error) }}
+{% if waiting %}<p class="banner good spread">{{ waiting }} new item{{ '' if waiting == 1 else 's' }} to check from last time. <a class="button small" href="/wardrobe/import/check">Check {{ 'it' if waiting == 1 else 'them' }}</a></p>{% endif %}
+<p class="muted" id="import-help">One photo per item, laid flat or on a hanger. Up to {{ max_photos }} at a time.</p>
+<form id="import" method="post" action="/wardrobe/import" enctype="multipart/form-data" data-max="{{ max_photos }}">
+  <label class="drop-tile"><input type="file" name="photos" accept="image/*" multiple required aria-describedby="import-help"><strong>Choose photos</strong><span class="muted small wide-only">or drop them here</span></label>
+  <noscript><button>Upload</button></noscript>
+</form>
+<section id="uploads" hidden aria-label="Your photos">
+  <div class="row spread"><p id="upload-status" role="status"></p><span class="row"><button id="upload-again" type="button" hidden>Try again</button><button id="upload-go" type="button" hidden>Go on</button></span></div>
+  <ul class="upload-grid"></ul>
+</section>
+<p class="muted small">Only one thing to add? <a href="/wardrobe/new">Add one item</a></p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='clothes.js') }}?v={{ asset_version() }}" defer></script>{% endblock %}

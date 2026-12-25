@@ -79,6 +79,46 @@ class FormModel(SQLModel):
         return data
 
 
+# The order clothes are listed in: what an outfit is built from first.
+WEAR_ORDER = (
+    Category.TOP,
+    Category.OUTERWEAR,
+    Category.BOTTOM,
+    Category.SHOES,
+    Category.HEADWEAR,
+    Category.BAG,
+    Category.ACCESSORY,
+    Category.OTHER,
+)
+
+
+class Worn(SQLModel):
+    """How often something was worn: counted once a day, and the last count can be undone."""
+
+    times_worn: int = 0
+    last_worn: date | None = None
+    worn_before: date | None = None  # ``last_worn`` before the latest count, for the undo
+
+    @property
+    def worn_today(self) -> bool:
+        return self.last_worn == date.today()
+
+    def count_wear(self, day: date | None = None) -> bool:
+        """Whether it counted (not when that day was counted already)."""
+        day = day or date.today()
+        if self.last_worn == day:
+            return False
+        self.times_worn += 1
+        if self.last_worn is None or day > self.last_worn:
+            self.worn_before, self.last_worn = self.last_worn, day
+        return True
+
+    def uncount_today(self) -> None:
+        if self.worn_today:
+            self.times_worn -= 1
+            self.last_worn, self.worn_before = self.worn_before, None
+
+
 class ItemBase(FormModel):
     name: str
     category: Category = Category.OTHER
@@ -98,13 +138,11 @@ class ItemBase(FormModel):
     purchase_date: date | None = None
 
 
-class Item(ItemBase, table=True):
+class Item(ItemBase, Worn, table=True):
     """A piece of clothing, pair of shoes or accessory the owner has."""
 
     id: int | None = Field(default=None, primary_key=True)
     photo: str | None = None  # path relative to the media directory
-    times_worn: int = 0
-    last_worn: date | None = None
     estimated_value: float | None = None  # current resale value estimate
     valuation_note: str = ""
     valued_at: datetime | None = None
@@ -117,14 +155,77 @@ class Item(ItemBase, table=True):
 
     piece: Optional["InspirationPiece"] = Relationship(back_populates="items")
     product: Optional["Product"] = Relationship()
+    photo_hash: str | None = Field(default=None, index=True)  # of the file it was added from
 
     @property
     def tag_list(self) -> list[str]:
         return split_csv(self.tags)
 
-    def wear(self) -> None:
-        self.times_worn += 1
-        self.last_worn = date.today()
+    @property
+    def short_name(self) -> str:
+        """The last two words that name it: "cargo trousers" for "Brown wide-leg carpenter
+        cargo trousers, stonewashed"."""
+        name = re.split(r"[,(/]| with ", self.name)[0].split() or self.name.split()
+        return " ".join(name[-2:])
+
+    @property
+    def search_text(self) -> str:
+        """Everything the wardrobe search looks at."""
+        words = (self.name, self.brand, self.color, self.tags, self.subcategory, self.category)
+        return " ".join(words).casefold()
+
+    @property
+    def idle_days(self) -> int:
+        """Days since it was last worn (or since it was added, when never worn)."""
+        since = self.last_worn or self.created_at.date()
+        return (date.today() - since).days
+
+
+class ItemDraft(SQLModel, table=True):
+    """A photo of something the owner has, not checked by them yet (see wardrobe.clothes).
+    Not an ``Item``, so outfits, selling and the stylist never see it."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    photo: str
+    photo_hash: str | None = Field(default=None, index=True)
+    name: str = ""
+    category: Category | None = None
+    size: str = ""
+    subcategory: str = ""
+    color: str = ""
+    brand: str = ""
+    material: str = ""
+    pattern: str = ""
+    formality: Formality = Formality.CASUAL
+    season: Season = Season.ALL
+    note: str = ""  # why the AI is unsure about the photo
+    described: bool = False  # the AI has looked at it
+    tried: bool = False  # the AI was asked about it, with or without an answer
+    ticked: bool | None = None  # to be added or not, when the owner said so
+    edited: str = ""  # fields the owner filled in, comma separated: the AI leaves them alone
+    created_at: datetime = Field(default_factory=utcnow)
+
+    @property
+    def edited_fields(self) -> set[str]:
+        return set(split_csv(self.edited))
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.name.strip() and self.category)
+
+    @property
+    def include(self) -> bool:
+        """Ticked to be added: unless the AI had doubts the owner has not answered."""
+        return self.ticked if self.ticked is not None else self.settled
+
+    @property
+    def settled(self) -> bool:
+        return not self.note or bool(self.edited)
+
+    @property
+    def doubtful(self) -> bool:
+        """Needs a look: something is missing, or the AI had doubts."""
+        return not (self.ready and self.settled)
 
 
 class Gender(StrEnum):
@@ -166,6 +267,7 @@ class BodyProfile(SQLModel, table=True):
     size_hat: str = ""  # e.g. "57 cm" or "7 1/8"
     fit_notes: str = ""
     favourite_shops: str = ""  # comma separated, searched first for alternatives
+    muted_kinds: str = ""  # comma separated kinds of piece not to search (wardrobe.kinds)
 
 
 class LookStatus(StrEnum):
@@ -180,7 +282,6 @@ class LookStatus(StrEnum):
 
 
 WORKING = (LookStatus.QUEUED, LookStatus.ANALYSING, LookStatus.SHOPPING)
-PENDING = (LookStatus.IDLE, LookStatus.FAILED)  # not shopped yet
 
 
 class Inspiration(SQLModel, table=True):
@@ -215,8 +316,25 @@ class Inspiration(SQLModel, table=True):
 
     @property
     def unsearched(self) -> int:
-        """Pieces nobody has searched shops for yet."""
-        return sum(not piece.searched for piece in self.pieces)
+        """Pieces nobody has searched shops for yet, without those the owner skipped."""
+        return sum(
+            not piece.searched and piece.base.decision != Decision.SKIP for piece in self.pieces
+        )
+
+    @property
+    def distinct(self) -> list["InspirationPiece"]:
+        """The pieces, those sharing their offers once."""
+        return list({piece.base.id: piece for piece in self.pieces}.values())
+
+    @property
+    def to_deepen(self) -> list["InspirationPiece"]:
+        """Pieces a thorough search could still help: not done yet, and not skipped or bought."""
+        return [
+            piece
+            for piece in self.distinct
+            if piece.base.searched_with != THOROUGH
+            and piece.base.decision in (Decision.NONE, Decision.WANT)
+        ]
 
     @property
     def is_working(self) -> bool:
@@ -224,7 +342,11 @@ class Inspiration(SQLModel, table=True):
 
     @property
     def needs_shopping(self) -> bool:
-        return self.status in PENDING
+        """Not broken down yet, or with pieces no shop was searched for."""
+        return not self.is_working and (not self.pieces or self.unsearched > 0)
+
+
+THOROUGH = "thorough"  # the name of the deeper search mode (see wardrobe.shopping)
 
 
 class PieceBase(FormModel):
@@ -270,10 +392,17 @@ class InspirationPiece(PieceBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
     inspiration_id: int = Field(foreign_key="inspiration.id", index=True, ondelete="CASCADE")
     crop: str | None = None  # media path of the piece cut out of the photo
+    # Where the piece is in the photo, as fractions of its width and height (None: unknown).
+    box_left: float | None = None
+    box_top: float | None = None
+    box_right: float | None = None
+    box_bottom: float | None = None
     sources_checked: str = ""  # comma separated shops the last product search covered
     searched_with: str = ""  # mode of the last product search: "quick" or "thorough"
     rejected_urls: str = ""  # offers the owner turned down (one per line); never offered again
     decision: Decision = Decision.NONE  # buy list choice; read through ``base``
+    chosen_id: int | None = None  # offer the owner picked over the one the app ranks best
+    owned_item_id: int | None = None  # "I have this": the owner's own item; read via ``base``
     # A piece identical to one in another look reuses that piece's offers instead of being
     # searched again (a white tank top is searched once, however many looks wear it).
     same_as_id: int | None = Field(
@@ -286,6 +415,12 @@ class InspirationPiece(PieceBase, table=True):
     )
     # Loaded cheapest first (unknown prices last), so offers() only has to filter.
     items: list[Item] = Relationship(back_populates="piece")  # owned versions of the piece
+    owned_item: Optional["Item"] = Relationship(
+        sa_relationship_kwargs={
+            "primaryjoin": "foreign(InspirationPiece.owned_item_id) == Item.id",
+            "viewonly": True,
+        }
+    )
     products: list["Product"] = Relationship(
         back_populates="piece",
         sa_relationship_kwargs={"order_by": lambda: [Product.price.is_(None), Product.price]},
@@ -311,10 +446,23 @@ class InspirationPiece(PieceBase, table=True):
         return self.same_as or self
 
     @property
+    def yours(self) -> Item | None:
+        """The owner's own version of the piece: said to be it, or added from it."""
+        base = self.base
+        if base.decision != Decision.BOUGHT:
+            return None
+        return base.owned_item or next(iter(base.items), None)
+
+    @property
     def searched(self) -> bool:
         """Shops were searched for this piece (an empty search still counts)."""
         base = self.base
         return bool(base.products or base.sources_checked)
+
+    def note_depth(self, mode_name: str) -> None:
+        """Remember how deep it was searched; a quick search does not undo a thorough one."""
+        if self.searched_with != THOROUGH:
+            self.searched_with = mode_name
 
     @property
     def rejected(self) -> list[str]:
@@ -352,6 +500,11 @@ class InspirationPiece(PieceBase, table=True):
         return next((p for p in self.offers(*NEW_MATCHES) if p.buyable), None)
 
 
+# Rejection reason of offers the owner turned down (the photo check gives its own).
+OWNER_REJECTED = "you: not like the photo"
+OWNER_GONE = "you: gone from the shop"
+
+
 class Match(StrEnum):
     """How a found product relates to the piece in the photo."""
 
@@ -363,6 +516,8 @@ class Match(StrEnum):
 
 SIZED_CATEGORIES = (Category.TOP, Category.BOTTOM, Category.OUTERWEAR, Category.SHOES)
 BLOCKED_ERROR = re.compile(r"\b(401|403|429)\b|forbidden|blocks automatic", re.I)
+
+SECOND_HAND_FRESH = timedelta(days=3)
 
 NEW_MATCHES = (Match.EXACT, Match.SIMILAR, Match.BUDGET)
 ALTERNATIVE_MATCHES = (Match.SIMILAR, Match.BUDGET, Match.SECOND_HAND)
@@ -376,6 +531,7 @@ class Product(SQLModel, table=True):
     title: str = ""
     shop: str = ""
     image_url: str = ""
+    photo: str | None = None  # our own copy of that image (listings vanish, shops block it)
     currency: str = ""
     price: float | None = None
     regular_price: float | None = None  # pre-sale price, when the shop shows one
@@ -383,6 +539,8 @@ class Product(SQLModel, table=True):
     lowest_price: float | None = None  # lowest price ever seen
     highest_price: float | None = None  # highest price ever seen
     tracked: bool = True
+    # Price checks stopped because the piece was bought (undoing that resumes them).
+    paused_by_purchase: bool = False
     piece_id: int | None = Field(
         default=None, foreign_key="inspirationpiece.id", index=True, ondelete="SET NULL"
     )
@@ -421,9 +579,7 @@ class Product(SQLModel, table=True):
     @property
     def buyable(self) -> bool:
         """Priced in the configured currency, for the owner's section, not out of their size."""
-        return (
-            self.local_price is not None and self.in_my_size is not False and not self.wrong_gender
-        )
+        return bool(self.local_price and self.in_my_size is not False and not self.wrong_gender)
 
     @property
     def unit_price(self) -> float | None:
@@ -468,10 +624,16 @@ class Product(SQLModel, table=True):
         return round(100 * (1 - self.price / reference))
 
     @property
+    def readings(self) -> list["PricePoint"]:
+        """Price history comparable with the current price: a shop may answer in another
+        currency than before, and a price of 0 is a misread page."""
+        return [p for p in self.history if p.price > 0 and p.currency in ("", self.currency)]
+
+    @property
     def own_low_30d(self) -> float | None:
         """Lowest price this app read from the shop page in the 30 days before the latest
         page read. Prices reported by an AI search are not evidence and do not count."""
-        read = [p for p in self.history if p.verified]
+        read = [p for p in self.readings if p.verified]
         if len(read) < 2:
             return None
         since = read[-1].checked_at - timedelta(days=30)
@@ -491,6 +653,14 @@ class Product(SQLModel, table=True):
     def size_matters(self) -> bool:
         """Clothes and shoes come in sizes; accessories, bags and gadgets mostly do not."""
         return self.piece is None or self.piece.base.category in SIZED_CATEGORIES
+
+    @property
+    def may_be_gone(self) -> bool:
+        """A second-hand find sells once: after a few days without a check it may be gone."""
+        if self.match != Match.SECOND_HAND:
+            return False
+        checked = self.last_checked or self.created_at
+        return utcnow() - checked.astimezone() > SECOND_HAND_FRESH
 
     @property
     def blocked(self) -> bool:
@@ -515,7 +685,7 @@ class Product(SQLModel, table=True):
 
     def sparkline(self, width: int = 300, height: int = 80) -> str:
         """SVG polyline points for the price history ("" with fewer than two points)."""
-        prices = [point.price for point in self.history]
+        prices = [point.price for point in self.readings]
         if len(prices) < 2:
             return ""
         low, span = min(prices), (max(prices) - min(prices)) or 1
@@ -552,7 +722,7 @@ class OutfitSource(StrEnum):
     INSPIRATION = "inspiration"
 
 
-class Outfit(SQLModel, table=True):
+class Outfit(Worn, table=True):
     """A combination of owned items worn together."""
 
     id: int | None = Field(default=None, primary_key=True)
@@ -564,15 +734,33 @@ class Outfit(SQLModel, table=True):
     inspiration_id: int | None = Field(
         default=None, foreign_key="inspiration.id", ondelete="SET NULL"
     )
-    times_worn: int = 0
     created_at: datetime = Field(default_factory=utcnow)
+
+    counted: str = ""  # ids of the items today's wear counted for, so its undo is exact
 
     items: list[Item] = Relationship(link_model=OutfitItem)
 
-    def wear(self) -> None:
-        self.times_worn += 1
-        for item in self.items:
-            item.wear()
+    @property
+    def title(self) -> str:
+        """Its name, or else its two main pieces: "Quarter-zip sweatshirt + cargo trousers"."""
+        main = sorted(self.items, key=lambda i: WEAR_ORDER.index(i.category))
+        main = [i for i in main if i.category != Category.OUTERWEAR][:2] or main
+        text = self.name or " + ".join(i.short_name for i in main) or f"Outfit #{self.id}"
+        return text[0].upper() + text[1:]
+
+    def wear(self, day: date | None = None) -> None:
+        counted = [str(item.id) for item in self.items if item.count_wear(day)]
+        if self.count_wear(day) and self.worn_today:
+            self.counted = ",".join(counted)
+
+    def unwear(self) -> None:
+        if self.worn_today:
+            counted = split_csv(self.counted)
+            for item in self.items:
+                if str(item.id) in counted:
+                    item.uncount_today()
+        self.uncount_today()
+        self.counted = ""
 
 
 class LookPhotoItem(SQLModel, table=True):
@@ -618,6 +806,7 @@ class Listing(ListingBase, table=True):
     item_id: int = Field(foreign_key="item.id", index=True, ondelete="CASCADE")
     status: ListingStatus = ListingStatus.DRAFT
     currency: str = ""
+    sold_price: float | None = None  # what the buyer paid, often less than was asked
     created_at: datetime = Field(default_factory=utcnow)
 
     item: Item = Relationship()
@@ -674,3 +863,11 @@ class JobRecord(SQLModel, table=True):
     error: str = ""
     cancel_requested: bool = False
     used_five_hour: float | None = None  # % of the 5-hour limit the job used
+    # What a search of one piece changed (see wardrobe.results); empty for other jobs.
+    best_before: int | None = None  # product ids of the best buy
+    best_after: int | None = None
+    price_before: float | None = None  # in the configured currency, with delivery
+    price_after: float | None = None
+    shop_after: str = ""
+    kept_pick: bool = False  # the owner's own pick stays; "after" is a cheaper offer
+    new_offers: int | None = None  # kept after the photo check; None: not noted

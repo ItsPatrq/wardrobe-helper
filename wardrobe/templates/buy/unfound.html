@@ -3,22 +3,23 @@
 {% block title %}Not found yet{% endblock %}
 {% block content %}
 {{ error_banner(request.query_params.get('error')) }}
-<p><a href="/buy">← Buy list</a></p>
+<p class="back"><a href="/buy">← Buy list</a></p>
 <header class="page-head">
   <h1>Not found yet</h1>
-  <p class="lede">{{ count }} piece{{ '' if count == 1 else 's' }} were searched without a single offer. Pick the ones worth a deeper search; they run one after another, and a usage limit pauses the queue until the window resets.</p>
+  {% if count %}<p class="lede">{{ count }} piece{{ '' if count == 1 else 's' }} were searched, but there is nothing to buy: no offer, or none in your size. Pick the ones worth a deeper search; they run one after another, and a usage limit pauses the queue until the window resets.</p>{% endif %}
 </header>
 
 {% if groups %}
+<nav class="chips wrap" aria-label="Go to a category">{% for title, rows in groups %}<a class="chip" href="#unfound-{{ title }}">{{ title|capitalize }} <span class="count">{{ rows|length }}</span></a>{% endfor %}</nav>
 <form method="post" action="/buy/unfound/search" class="stack" id="unfound">
   {% for title, rows in groups %}
-  <fieldset class="card unfound-group">
+  <fieldset class="card unfound-group" id="unfound-{{ title }}">
     <legend><label class="check"><input type="checkbox" data-group-toggle> <strong>{{ title|capitalize }}</strong> <span class="muted">({{ rows|length }})</span></label></legend>
     {% for row in rows %}
     <label class="pick-row">
       <input type="checkbox" name="piece_id" value="{{ row.piece.id }}">
-      {% if row.piece.crop %}<img class="crop" src="/media/{{ row.piece.crop }}" alt="" loading="lazy">{% endif %}
-      <span><strong>{{ row.piece.name }}</strong><br><span class="muted small">last search: {{ row.piece.searched_with or 'unknown' }} · <a href="/inspirations/{{ row.looks[0].id }}#piece-{{ row.piece.id }}">{{ row.looks[0].title or 'look' }}</a></span></span>
+      {% if row.piece.crop %}<img class="crop" src="/media/{{ row.piece.crop }}" alt="" loading="lazy">{% else %}<span class="crop"></span>{% endif %}
+      <span><strong>{{ row.piece.name }}</strong><br><span class="muted small">{% if row.offers %}{{ row.offers }} offer{{ '' if row.offers == 1 else 's' }}, none in your size{% else %}no offers{% endif %} · {{ 'last search: ' ~ row.piece.searched_with if row.piece.searched_with else 'searched earlier' }} · <a href="/inspirations/{{ row.looks[0].id }}#piece-{{ row.piece.id }}">{{ row.looks[0].title or 'look' }}</a></span></span>
     </label>
     {% endfor %}
   </fieldset>
@@ -60,6 +61,6 @@
   })();
 </script>
 {% else %}
-<p class="muted">Every searched piece has at least one offer.</p>
+<p class="muted">Nothing is missing.</p>
 {% endif %}
 {% endblock %}

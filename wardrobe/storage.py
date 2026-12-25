@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 from typing import BinaryIO
 
-from fastapi import HTTPException, UploadFile
+from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from wardrobe.config import get_settings
@@ -30,18 +30,19 @@ def save_file(source: BinaryIO | Path, folder: str) -> str:
     """
     try:
         return store_image(load_image(source), folder)
-    except (UnidentifiedImageError, OSError) as exc:
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise NotAnImage(str(exc)) from exc
 
 
 def save_image(upload: UploadFile | None, folder: str) -> str | None:
-    """Store an uploaded image (see ``save_file``); ``None`` when nothing was uploaded."""
+    """Store an uploaded image (see ``save_file``); ``None`` when nothing was uploaded.
+    Raises ``NotAnImage`` with a message for the owner."""
     if upload is None or not upload.filename:
         return None
     try:
         return save_file(upload.file, folder)
     except NotAnImage as exc:
-        raise HTTPException(status_code=400, detail="Uploaded file is not an image") from exc
+        raise NotAnImage("That file is not a photo. Choose a JPG, PNG or WebP.") from exc
 
 
 def load_image(source: BinaryIO | Path) -> Image.Image:
@@ -60,6 +61,19 @@ def store_image(image: Image.Image, folder: str) -> str:
     image.save(target, "JPEG", quality=88)
     image.thumbnail((THUMB_SIDE, THUMB_SIDE))
     image.save(target.with_name(Path(thumb_of(relative)).name), "JPEG", quality=82)
+    return relative
+
+
+def save_small(source: BinaryIO | Path, folder: str) -> str:
+    """Store only a preview-sized copy (for the many offer photos)."""
+    try:
+        image = load_image(source)
+    except (UnidentifiedImageError, OSError) as exc:
+        raise NotAnImage(str(exc)) from exc
+    image.thumbnail((THUMB_SIDE, THUMB_SIDE))
+    relative = f"{folder}/{uuid.uuid4().hex}.jpg"
+    media_file(relative).parent.mkdir(parents=True, exist_ok=True)
+    image.save(media_file(relative), "JPEG", quality=82)
     return relative
 
 

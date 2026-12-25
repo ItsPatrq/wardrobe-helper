@@ -1,0 +1,10 @@
+{% for title, rows in groups %}
+<section class="buy-group" data-group="{{ title }}"{% if group == 'shop' and title != 'Other shops' %} data-group-shop{% endif %}>
+  <h2 id="head-{{ title|lower|replace(' ', '-') }}"{% if show == 'want' %} data-refresh-head{% endif %}>{% if group == 'look' %}<a href="/inspirations/{{ rows[0].looks[0].id }}">{{ title }}</a>{% elif group == 'shop' %}{{ title }}{% else %}{{ title|capitalize }}{% endif %}{% if show == 'want' %} <span class="count">{{ rows|length }} · {{ total(rows)|money(settings().currency) }}</span>{% endif %}</h2>
+  <ul class="{{ 'shop-rows' if show == 'want' else 'buy-rows' }}">{% for row in rows %}{% if show == 'want' %}{% include "buy/_shop_row.html" %}{% else %}{% include "buy/_row.html" %}{% endif %}{% endfor %}</ul>
+</section>
+{% endfor %}
+{% if next_after %}
+{% set next_url = '/buy?show=%s&group=%s%s&after=%d'|format(show, group, ('&size=1' if size else '') ~ ('&deal=1' if deal else ''), next_after) %}
+<p class="buy-next" hx-get="{{ next_url }}" hx-trigger="intersect once rootMargin:900px" hx-swap="outerHTML"><a class="button secondary" href="{{ next_url }}">Show more</a></p>
+{% endif %}

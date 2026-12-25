@@ -1,17 +1,43 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner, product_photo, product_price, size_badge %}
+{% from "_macros.html" import money, error_banner, product_photo, product_price, size_badge, delivery, check_flag, decision_buttons %}
 {% block title %}{{ product.title or 'Product' }}{% endblock %}
+{% block body_attrs %} class="with-stick"{% endblock %}
 {% block content %}
-{% if product.blocked %}<p class="banner">{{ product.shop }} blocks automatic price checks — open the shop to confirm the price.</p>{% else %}{{ error_banner(product.last_error, 'Last check failed: ') }}{% endif %}
-<div class="detail">
-  <div>{{ product_photo(product) }}</div>
+{% set piece = product.piece.base if product.piece else none %}
+{% set verdict, sentence = price_verdict(product) %}
+{% if product.last_error and not product.blocked %}{{ error_banner(product.last_error, 'Last check failed: ') }}{% endif %}
+<div class="detail product">
+  <div class="product-photo">{{ product_photo(product) }}</div>
   <div>
-    <h1>{{ product.title or product.url }}</h1>
-    <p class="muted">{{ product.shop }}{% if product.piece %} · for <a href="/inspirations/{{ product.piece.inspiration_id }}#piece-{{ product.piece.id }}">{{ product.piece.name }}</a>{% endif %}{% if product.match == Match.SECOND_HAND %} · second-hand, found {{ product.created_at|days_ago }}{% endif %}</p>
-    <p style="font-size: 1.4rem">{{ product_price(product) }} {{ size_badge(product) }}</p>
-    <p class="muted">Regular {{ money(product.regular_price, product.currency) }} · Lowest 30 days before the sale (shop) {{ money(product.lowest_30d, product.currency) }} · Lowest seen {{ money(product.lowest_price, product.currency) }}</p>
-    {% set ref = product.promo_reference %}
-    {% if ref %}<p class="small">{% if product.promo == 'real' %}<span class="promo real">real deal</span> {% elif product.promo == 'inflated' %}<strong>Not a real discount.</strong> {% endif %}Lowest price of the 30 days before: {{ money(ref[0], product.currency) }} ({{ ref[1] }}).</p>{% endif %}
+    <h1 class="product-title">{{ product.title or product.url }}</h1>
+    <p class="muted small">{{ product.shop }}{% if product.piece %} · for <a class="tap" href="/inspirations/{{ product.piece.inspiration_id }}#piece-{{ product.piece.id }}">{{ product.piece.name }}</a>{% endif %}{% if product.match == Match.SECOND_HAND %} · second-hand, found {{ product.created_at|days_ago }}{% elif product.match == Match.EXACT %} · the original{% endif %}</p>
+    <p class="row product-price"><span class="price">{{ product_price(product) }}</span> <span class="muted small">{{ delivery(product) }}</span> {{ size_badge(product) }}</p>
+    <p class="verdict {{ verdict }}">{{ sentence }}</p>
+    <p class="flags small muted">{{ check_flag(product) }}{% if product.blocked %}: open the shop to confirm it{% elif product.last_checked %} {{ product.last_checked|days_ago }}{% endif %}{% if not product.tracked %} · price checks are off{% endif %}</p>
+    <div class="row product-actions">
+      <a class="button stick" href="{{ product.url }}" target="_blank" rel="noopener noreferrer">Open the shop<span class="stick-price"> · {{ money(product.price, product.currency) }}</span> ↗</a>
+      {% if piece %}{{ decision_buttons(piece) }}{% endif %}
+      <details class="split-more solo">
+        <summary class="button secondary">More ▾</summary>
+        <div class="menu">
+          <a class="menu-item" href="/wardrobe/new?product_id={{ product.id }}"><strong>I bought this</strong><span>Add it to your wardrobe</span></a>
+          <form method="post" action="/shopping/products/{{ product.id }}/refresh" data-busy="Checking…"><button class="menu-item"><strong>Check the price now</strong></button></form>
+          <form method="post" action="/shopping/products/{{ product.id }}/track"><button class="menu-item"><strong>{{ 'Stop price checks' if product.tracked else 'Check its price regularly' }}</strong></button></form>
+          {% if product.photo_rejection %}<form method="post" action="/shopping/products/{{ product.id }}/restore"><button class="menu-item"><strong>Show it as an offer again</strong></button></form>
+          {% elif piece %}<form method="post" action="/shopping/products/{{ product.id }}/reject"><button class="menu-item"><strong>Not like the photo</strong><span>Hide it and never suggest it again</span></button></form>{% endif %}
+          <form method="post" action="/shopping/products/{{ product.id }}/delete" onsubmit="return confirm('Remove this offer and its price history? This cannot be undone.')"><button class="menu-item danger"><strong>Remove</strong></button></form>
+        </div>
+      </details>
+    </div>
+    {% if product.photo_rejection %}<p class="banner">Turned down: {{ product.photo_rejection }}. It is hidden from the look and the buy list.</p>{% endif %}
+    {% set best = best_offer(piece) if piece else none %}
+    {% if best and best.id != product.id and product.buyable and not product.photo_rejection %}
+    <form class="row small instead" method="post" action="/buy/pieces/{{ piece.id }}/choose">
+      <input type="hidden" name="product_id" value="{{ product.id }}">
+      <span class="muted">The buy list suggests <a href="/shopping/products/{{ best.id }}">{{ money(best.local_total, settings().currency) }} at {{ best.shop }}</a>.</span>
+      <button class="secondary small">Buy this one instead</button>
+    </form>
+    {% elif piece and piece.chosen_id == product.id %}<p class="small muted">Your pick for the buy list.</p>{% endif %}
     {% set chart = price_chart(product) %}
     {% if chart %}
     <figure class="price-chart">
@@ -29,20 +55,17 @@
       </figcaption>
     </figure>
     {% endif %}
-    <div class="row">
-      <a class="button" href="{{ product.url }}" target="_blank" rel="noopener noreferrer">Open the shop ↗</a>
-      <a class="button secondary" href="/wardrobe/new?product_id={{ product.id }}">I bought this — add to my wardrobe</a>
-      <form method="post" action="/shopping/products/{{ product.id }}/refresh"><button class="secondary">Check price now</button></form>
-      <form method="post" action="/shopping/products/{{ product.id }}/track"><button class="secondary">{{ 'Stop tracking' if product.tracked else 'Track price' }}</button></form>
-      <form method="post" action="/shopping/products/{{ product.id }}/delete"><button class="secondary">Remove</button></form>
-    </div>
-    <h2>History</h2>
+    {% if product.history %}
+    <details class="price-history"{% if chart %} open{% endif %}>
+      <summary>Price history ({{ product.history|length }} check{{ '' if product.history|length == 1 else 's' }})</summary>
     <table>
       <tr><th>Checked</th><th>Price</th><th>Regular</th><th>30-day lowest</th><th>Source</th></tr>
       {% for p in product.history|reverse %}
       <tr><td>{{ p.checked_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ money(p.price, p.currency) }}</td><td>{{ money(p.regular_price, p.currency) }}</td><td>{{ money(p.lowest_30d, p.currency) }}</td><td class="small muted">{{ 'shop page' if p.verified else 'search' }}</td></tr>
       {% endfor %}
     </table>
+    </details>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

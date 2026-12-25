@@ -1,35 +1,37 @@
 {% extends "base.html" %}
-{% from "_macros.html" import money, error_banner %}
+{% from "_macros.html" import money, item_photo %}
 {% block title %}Selling{% endblock %}
 {% block content %}
-<h1>Selling &amp; value</h1>
-{{ error_banner(error) }}
-<p>Estimated resale value of your wardrobe: <strong>{{ money(total, settings().currency) }}</strong></p>
+<h1>Selling</h1>
+{% if not items and not listings %}
+<div class="card empty"><p>Add clothes first, then sell what you no longer wear.</p><a class="button" href="/wardrobe/import">Add many photos</a></div>
+{% else %}
+<p class="muted">Your wardrobe could sell for about <strong>{{ money(total, settings().currency) }}</strong>.</p>
 
-<h2>Listings</h2>
-<table>
-  <tr><th>Item</th><th>Platform</th><th>Price</th><th>Status</th></tr>
+{% if listings %}
+<h2>Your listings</h2>
+<ul class="item-rows">
   {% for l in listings %}
-  <tr><td><a href="/selling/listings/{{ l.id }}">{{ l.title or l.item.name }}</a></td><td>{{ l.platform }}</td><td>{{ money(l.price, l.currency) }}</td><td><span class="tag">{{ l.status.value }}</span></td></tr>
-  {% else %}
-  <tr><td colspan="4" class="muted">No listings yet.</td></tr>
+  <li><a href="/selling/listings/{{ l.id }}">{{ item_photo(l.item) }}<span><strong>{{ l.title or l.item.name }}</strong><span class="muted small">{% set asked = l.sold_price or l.price %}{{ money(asked, l.currency) if asked else 'no price yet' }}{% if l.platform %} · {{ l.platform }}{% endif %}</span></span><span class="tag{{ ' good' if l.status.value == 'sold' }}">{{ {'draft': 'draft', 'posted': 'for sale', 'sold': 'sold', 'withdrawn': 'taken down'}[l.status.value] }}</span></a></li>
   {% endfor %}
-</table>
+</ul>
+{% endif %}
 
-<h2>Your items</h2>
-<table>
-  <tr><th>Item</th><th>Bought</th><th>Estimated value</th><th></th></tr>
-  {% for item, value, estimated in items %}
-  <tr>
-    <td><a href="/wardrobe/{{ item.id }}">{{ item.name }}</a> <span class="muted">{{ item.condition.value }}</span></td>
-    <td>{{ money(item.purchase_price, settings().currency) }}</td>
-    <td>{{ money(value, settings().currency) }}{% if value is not none and not estimated %} <span class="muted">(rough)</span>{% endif %}
-      {% if item.valuation_note %}<div class="muted" style="font-size: .8rem">{{ item.valuation_note }}</div>{% endif %}</td>
-    <td class="row">
-      <form method="post" action="/selling/items/{{ item.id }}/value"><button class="secondary">{{ 'Re-value' if item.valued_at else 'Value it' }}</button></form>
-      <a class="button secondary" href="/selling/items/{{ item.id }}/listing">Sell</a>
-    </td>
-  </tr>
+{% macro item_rows(rows) %}
+<ul class="item-rows">
+  {% for item, value, estimated in rows %}
+  <li><a href="/wardrobe/{{ item.id }}">{{ item_photo(item) }}<span><strong>{{ item.name }}</strong>
+    <span class="muted small">{% if value is not none %}about {{ money(value, settings().currency) }}{% if item.purchase_price %} · bought for {{ money(item.purchase_price, settings().currency) }}{% endif %}{% else %}no price known{% endif %}</span>
+    {% if item.idle_days >= 60 %}<span class="small idle">{{ 'Not worn' if item.times_worn else 'Never worn, yours' }} for {{ (item.idle_days / 30)|int }} months</span>{% elif not item.times_worn %}<span class="small muted">Never worn yet</span>{% endif %}</span></a>
+    <a class="button secondary small" href="/selling/items/{{ item.id }}/listing" aria-label="Sell {{ item.name }}">Sell</a></li>
   {% endfor %}
-</table>
+</ul>
+{% endmacro %}
+<h2>What you could sell</h2>
+{% set idle = items|selectattr('0.idle_days', 'ge', 60)|list %}
+{% set rest = items|rejectattr('0.idle_days', 'ge', 60)|list %}
+{% if idle %}<p class="muted small">Not worn for 2 months or more, longest first.</p>{{ item_rows(idle) }}
+{% elif rest %}<p class="muted small">Pick something to sell: what you never wore comes first.</p>{{ item_rows(rest) }}{% endif %}
+{% if idle and rest %}<details class="more-fields"><summary>Everything else you own ({{ rest|length }})</summary>{{ item_rows(rest) }}</details>{% endif %}
+{% endif %}
 {% endblock %}

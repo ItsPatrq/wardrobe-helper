@@ -43,9 +43,9 @@ def fake_images(monkeypatch, ok=True):
 def test_form_is_prefilled_from_piece_and_product(client, look):
     piece_id, product_id = look
     page = client.get(f"/wardrobe/new?product_id={product_id}").text
-    assert 'value="Brandit Savage Vintage Shorts olive"' in page
+    assert 'value="Olive cargo shorts"' in page and "Brandit Savage Vintage" in page
     assert 'value="olive"' in page and 'value="cotton twill"' in page
-    assert 'value="169.0"' in page
+    assert 'value="169.00"' in page
     assert f'name="piece_id" value="{piece_id}"' in page  # found through the product
     assert "Price tracking stops" in page
 
@@ -81,7 +81,7 @@ def test_look_shows_owned_pieces(client, session, look):
     assert f"/wardrobe/new?piece_id={piece_id}" in page
     client.post("/wardrobe", data={"name": "My shorts", "category": "bottom", "piece_id": piece_id})
     page = client.get(f"/inspirations/{insp_id}").text
-    assert "In your wardrobe: My shorts" in page
+    assert "In your wardrobe:" in page and ">My shorts</a>" in page
     assert f"/wardrobe/new?piece_id={piece_id}" not in page
 
 

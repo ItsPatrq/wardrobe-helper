@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import piece_image, offer_image, product_price, size_badge, flash, money %}
+{% block title %}Similar pieces{% endblock %}
+{% block content %}
+{% if saved %}{% set text = '%d wanted, %d skipped'|format(want|length, saved|length - want|length) if not muted else 'You skip %s now'|format(plural(was)) %}{{ flash('%s: %s'|format(plural(was)|capitalize_first, text) if not muted else text, undo={'url': '/buy/kinds/undo', 'values': {'kind': was, 'ids': saved|join(','), 'muted': '1' if muted else '', 'want': want|join(','), 'later': later|join(',')}, 'page': true}) }}{% endif %}
+<p class="back"><a href="/buy">← Buy list</a></p>
+{% if group %}
+{% set kind, rows = group %}
+<header class="page-head">
+  <h1>{{ counted(rows|length, kind) }}</h1>
+  <p class="lede">Pick the ones you want. The rest are skipped. <span class="muted">{{ '%d more kind%s after this.'|format(left, '' if left == 1 else 's') if left else 'This is the last kind.' }}</span></p>
+</header>
+<form method="post" action="/buy/kinds" id="kind-form" data-leaves autocomplete="off">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input type="hidden" name="later" value="{{ later|join(',') }}">
+  <ul class="kind-grid">
+    {% for row in rows %}{% set p = row.best %}{% set piece = row.piece %}
+    <li class="kind-tile">
+      <input type="hidden" name="shown" value="{{ piece.id }}">
+      <label>
+        <input type="checkbox" name="piece_id" value="{{ piece.id }}"{{ ' checked' if piece.id in picked }} aria-label="Want: {{ piece.name }}, {{ money(p.local_total, settings().currency) }}, {{ shop_label(p) }}">
+        <span class="kind-photos"><img class="crop" src="/media/{{ piece.crop or piece.inspiration.photo|thumb }}" alt="" loading="lazy">{{ offer_image(p) }}</span>
+        <strong class="kind-name">{{ piece.name }}</strong>
+        <span class="row"><span class="price">{{ product_price(p) }}</span> {{ size_badge(p) }}</span>
+        <span class="small {{ 'unsure' if p.may_be_gone else 'muted' }}">{{ shop_label(p) }}{% if p.match == Match.SECOND_HAND %} · second-hand{{ ', may be gone' if p.may_be_gone }}{% endif %}</span>
+        <span class="kind-want" aria-hidden="true"></span>
+      </label>
+      <span class="kind-links small"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer" aria-label="Open the offer for {{ piece.name }}">Open offer ↗</a><a href="/inspirations/{{ row.looks[0].id }}#piece-{{ piece.id }}" aria-label="See {{ piece.name }} in its look">Look</a></span>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="save-bar kind-bar">
+    <button class="secondary" data-save data-all="{{ rows|length }}">Skip all {{ rows|length }}</button>
+    <a class="button ghost" href="/buy/kinds?later={{ (later + [kind])|join(',')|urlencode }}">Later</a>
+    <span class="spacer"></span>
+    <details class="split-more solo up">
+      <summary class="button ghost" aria-label="More for {{ plural(kind) }}">More</summary>
+      <div class="menu"><button class="menu-item" name="mute" value="1"><strong>Skip all, and stop searching for {{ plural(kind) }}</strong><span>New looks still list them. Allow them again on My sizes.</span></button></div>
+    </details>
+  </div>
+</form>
+<script>
+  (function () {
+    var form = document.getElementById("kind-form"), save = form.querySelector("[data-save]"), all = +save.dataset.all;
+    function update() {
+      var n = form.querySelectorAll('input[name="piece_id"]:checked').length;
+      save.textContent = !n ? "Skip all " + all : n === all ? "Want all " + all : "Want " + n + ", skip " + (all - n);
+      save.classList.toggle("secondary", !n);
+    }
+    form.addEventListener("change", update);
+    form.addEventListener("keydown", function (event) { // Space picks; Enter would decide the whole kind
+      if (event.key === "Enter" && event.target.name === "piece_id") event.preventDefault();
+    });
+    window.addEventListener("pageshow", update);
+    update();
+  })();
+</script>
+{% else %}
+<header class="page-head"><h1>Similar pieces are done</h1></header>
+<div class="row">
+  {% if put_off %}<a class="button" href="/buy/kinds">Go through the {{ '%d kinds'|format(put_off|length) if put_off|length > 1 else 'kind' }} left for later</a>{% endif %}
+  {% if others %}<a class="button{{ ' secondary' if put_off }}" href="/buy/decide?others=1">Decide the {{ others }} other{{ '' if others == 1 else 's' }} one by one</a>{% endif %}
+  <a class="button {{ 'ghost' if others or put_off else '' }}" href="/buy?show=want">See what to buy</a>
+</div>
+{% endif %}
+{% endblock %}

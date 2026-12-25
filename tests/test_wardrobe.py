@@ -1,3 +1,5 @@
+from sqlmodel import select
+
 from tests.helpers import png_bytes
 from wardrobe.models import Item
 from wardrobe.storage import thumb_of
@@ -16,7 +18,7 @@ def test_create_item_with_photo(client, session):
         follow_redirects=False,
     )
     assert response.status_code == 303
-    item = session.get(Item, int(response.headers["location"].rsplit("/", 1)[1]))
+    item = session.exec(select(Item)).one()
     assert item.category == "shoes"
     assert item.purchase_price is None
     assert item.tag_list == ["a", "b"]
@@ -50,8 +52,9 @@ def test_list_filters(client):
 
 
 def test_edit_worn_and_delete(client, session):
-    location = create(client).headers["location"]
-    item_id = int(location.rsplit("/", 1)[1])
+    assert create(client).headers["location"] == "/?done=item"  # on with the first steps
+    item_id = session.exec(select(Item.id)).one()
+    location = f"/wardrobe/{item_id}"
 
     client.post(location, data={"name": "Cream tee", "category": "top", "purchase_price": "49.99"})
     client.post(f"{location}/worn")

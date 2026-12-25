@@ -2,16 +2,17 @@
 {% from "_macros.html" import error_banner %}
 {% block title %}{{ conversation.title or 'Stylist' }}{% endblock %}
 {% block content %}
-<p><a href="/stylist">← all conversations</a></p>
+<p class="back"><a href="/stylist">← All conversations</a></p>
+<h1>{{ conversation.title or 'Stylist' }}</h1>
 <div class="chat">
   {% for m in conversation.messages %}
-  <div class="bubble {{ m.role }}">{{ m.content|link_items }}</div>
+  <div class="bubble {{ m.role }}"{% if loop.last %} id="last"{% endif %}>{{ m.content|link_items }}</div>
   {% endfor %}
 </div>
 {{ error_banner(error) }}
-<form class="stack" method="post" action="/stylist/{{ conversation.id }}" style="max-width: none">
-  <textarea name="message" rows="3" required placeholder="Reply…"></textarea>
+<form class="stack" method="post" action="/stylist/{{ conversation.id }}" style="max-width: none" data-busy="Thinking…">
+  <textarea name="message" rows="3" required placeholder="Reply…" aria-label="Your message">{{ message }}</textarea>
   <div class="row"><button>Send</button></div>
 </form>
-<form method="post" action="/stylist/{{ conversation.id }}/delete" style="margin-top: .5rem"><button class="secondary">Delete conversation</button></form>
+<form method="post" action="/stylist/{{ conversation.id }}/delete" class="danger-zone" onsubmit="return confirm('Delete this conversation? This cannot be undone.')"><button class="ghost danger small">Delete conversation</button></form>
 {% endblock %}

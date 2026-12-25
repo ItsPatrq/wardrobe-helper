@@ -30,12 +30,21 @@ A self-hosted personal wardrobe assistant for people who find clothes hard.
 The repository is generic. Everything personal — country, currency, language, sizes,
 API keys and your data — lives in a git-ignored `.env` file and `data/` directory.
 
+What changed in each version, with pictures: [CHANGELOG.md](CHANGELOG.md).
+
 ## Quick start
 
 ```bash
 uv sync
 cp .env.example .env      # set country, currency, language, sizes, AI provider
 uv run wardrobe serve     # http://127.0.0.1:8000
+```
+
+To look around first, fill a separate folder with made-up looks, offers and clothes:
+
+```bash
+uv run python scripts/demo_data.py demo-data
+WARDROBE_DATA_DIR=demo-data uv run wardrobe serve
 ```
 
 Without an AI provider everything still works manually (adding pieces by hand,

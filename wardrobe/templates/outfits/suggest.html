@@ -1,31 +1,36 @@
 {% extends "base.html" %}
-{% from "_macros.html" import select, suggestion_card, error_banner %}
-{% block title %}Outfit suggestions{% endblock %}
+{% from "_macros.html" import suggestion_card, error_banner, wearing_now %}
+{% block title %}What to wear{% endblock %}
+{% macro url(f, s, skip=0) %}/outfits/suggest?{{ {'formality': f, 'season': s}|urlencode }}{% if skip %}&skip={{ skip }}{% endif %}{% endmacro %}
 {% block content %}
-<h1>Outfit suggestions</h1>
-{{ error_banner(error, 'AI suggestions failed: ') }}
-<div class="grid2">
-  <form class="card stack" method="get" action="/outfits/suggest">
-    <strong>From style rules</strong>
-    <label>Formality {{ select('formality', formalities, formality or '', blank='Any') }}</label>
-    <label>Season {{ select('season', seasons, season or '', blank='Any') }}</label>
-    <div><button>Suggest</button></div>
-  </form>
-  {% if ai_enabled() %}
-  <form class="card stack" method="post" action="/outfits/suggest/ai">
-    <strong>Ask the AI stylist</strong>
-    <label>What for? <input name="wish" value="{{ wish or '' }}" placeholder="date night in a warm bar, office Friday…"></label>
-    <div><button>Ask</button> <span class="muted">uses your wardrobe and inspirations</span></div>
-  </form>
-  {% endif %}
+<p class="back"><a href="/outfits">← Outfits</a></p>
+<h1>{{ 'Ideas from the stylist' if mode == 'ai' else 'What to wear' }}</h1>
+{{ error_banner(error, 'The stylist did not answer: ') }}
+{% set level = formality.value if formality else '' %}
+{% if wearing %}{{ wearing_now(wearing) }}{% endif %}
+{% if styles or level %}
+<div class="chips wrap" role="group" aria-label="How dressy">
+  <a class="chip{{ ' active' if mode == 'rules' and not level }}" href="{{ url('', season.value) }}">Anything</a>
+  {% for f in styles %}<a class="chip{{ ' active' if mode == 'rules' and level == f.value }}" href="{{ url(f.value, season.value) }}">{{ f.value|capitalize }}</a>{% endfor %}
+</div>
+{% endif %}
+<div class="chips wrap" role="group" aria-label="Season">
+  {% for value, label in [('autumn-winter', 'Cold weather'), ('spring-summer', 'Warm weather'), ('all', 'Any')] %}<a class="chip{{ ' active' if mode == 'rules' and season.value == value }}" href="{{ url(level, value) }}">{{ label }}</a>{% endfor %}
 </div>
 
-<h2>{{ 'AI ideas' if mode == 'ai' else 'Rule-based combinations' }}</h2>
-<div class="grid">
-  {% for s in suggestions %}
-  {{ suggestion_card(s, mode) }}
+<div class="grid ideas">
+  {% for s in suggestions %}{{ suggestion_card(s, mode) }}
   {% else %}
-  <p class="muted">{% if mode == 'ai' %}No AI ideas this time.{% else %}No combinations found. You need at least one top, bottom and pair of shoes matching the filters.{% endif %}</p>
+  <div class="card empty"><p>{% if mode == 'ai' %}No ideas this time. Your request is still below.{% elif skip %}That was every combination.{% elif elsewhere %}No outfit matches these choices.{% elif wearing %}That is your only complete outfit. Add another top or trousers for more.{% else %}An outfit needs at least one top, one pair of trousers and one pair of shoes.{% endif %}</p>
+    <div class="row">{% if skip %}<a class="button" href="{{ url(level, season.value) }}">Back to the best ones</a>{% elif mode == 'rules' %}{% if elsewhere %}<a class="button" href="{{ url('', 'all') }}">Show any season, any style</a>{% endif %}<a class="button{{ ' secondary' if elsewhere }}" href="/wardrobe/import">Add many photos</a>{% endif %}</div></div>
   {% endfor %}
 </div>
+{% if next_skip %}<p class="center"><a class="button secondary" href="{{ url(level, season.value, next_skip) }}">Show others</a></p>{% endif %}
+
+{% if ai_enabled() %}
+<form class="card ask" method="post" action="/outfits/suggest/ai" data-busy="Looking through your wardrobe…">
+  <label for="wish">Something special? Ask the stylist</label>
+  <div class="add-line"><input id="wish" name="wish" value="{{ wish or '' }}" placeholder="date night in a warm bar, office Friday…"><button class="secondary">Ask</button></div>
+</form>
+{% endif %}
 {% endblock %}

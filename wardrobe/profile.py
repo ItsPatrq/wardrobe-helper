@@ -37,6 +37,12 @@ MEASUREMENTS = [
     ("head_cm", "Head", "Around the head just above the ears and eyebrows (for caps and hats)."),
 ]
 
+# What a person can measure (cm, kg); anything else is a slip of the finger.
+PLAUSIBLE = {
+    "neck_cm": (20, 80), "thigh_cm": (25, 120), "foot_length_cm": (15, 40), "head_cm": (40, 75),
+}  # fmt: skip
+PLAUSIBLE_OTHERWISE = (30, 250)
+
 SIZES = [
     ("size_general", "Usual size", "e.g. S"),
     ("size_general_alt", "Also fits", "e.g. M"),
@@ -105,6 +111,17 @@ def sizes_for(profile: BodyProfile, category: Category) -> str:
     if category == Category.BOTTOM and profile.size_trousers:
         return _join(profile.size_trousers, general)
     return general
+
+
+def usual_size(profile: BodyProfile, category: Category) -> str:
+    """The one size to fill in for a new item ("" where sizes say little, like bags)."""
+    if category == Category.SHOES:
+        return profile.size_shoes_eu
+    if category == Category.HEADWEAR:
+        return profile.size_hat
+    if category == Category.BOTTOM:
+        return profile.size_trousers or profile.size_general
+    return profile.size_general if category in (Category.TOP, Category.OUTERWEAR) else ""
 
 
 def summary(profile: BodyProfile) -> list[str]:
